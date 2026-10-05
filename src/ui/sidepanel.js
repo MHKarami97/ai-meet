@@ -31,6 +31,7 @@ function sectionTypeLabel(type) {
 }
 
 const LIST_COLLAPSED_KEY = "ui:meetingListCollapsed";
+const GO_TOP_THRESHOLD_PX = 200;
 
 class SidePanelApp {
   constructor() {
@@ -47,15 +48,14 @@ class SidePanelApp {
   async init() {
     await applyUiLanguage(() => this.onLanguageChanged());
     await this.initListCollapse();
+    this.bindScrollWatcher();
 
     document
       .getElementById("openOptionsBtn")
       .addEventListener("click", () => chrome.runtime.openOptionsPage());
-    document
-      .getElementById("openHelpBtn")
-      .addEventListener("click", () => {
-        window.open("https://blog.mhkarami97.ir/posts/ai-meet/", "_blank");
-      });
+    document.getElementById("openHelpBtn").addEventListener("click", () => {
+      window.open("https://blog.mhkarami97.ir/posts/ai-meet/", "_blank");
+    });
     document
       .getElementById("toggleListBtn")
       .addEventListener("click", () => this.toggleListCollapse());
@@ -125,6 +125,58 @@ class SidePanelApp {
     this.renderList();
     if (!this.selectedId && this.meetings[0])
       this.selectMeeting(this.meetings[0].id);
+  }
+
+  bindScrollWatcher() {
+    var container = document.getElementById("meetingDetail");
+    var ticking = false;
+    container.addEventListener(
+      "scroll",
+      () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+          ticking = false;
+          this.updateGoTopVisibility();
+        });
+      },
+      { passive: true },
+    );
+  }
+
+  updateGoTopVisibility() {
+    var goTopBtn = document.getElementById("goTopBtn");
+    if (!goTopBtn) return;
+    var container = document.getElementById("meetingDetail");
+    var isVisible =
+      this.activeTab === "transcript" &&
+      container.scrollTop > GO_TOP_THRESHOLD_PX;
+    goTopBtn.classList.toggle("visible", isVisible);
+  }
+
+  scrollToTop() {
+    var container = document.getElementById("meetingDetail");
+    var prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    this.setAutoScroll(false);
+    container.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  }
+
+  setAutoScroll(enabled) {
+    this.autoScrollEnabled = enabled;
+    var toggleBtn = document.getElementById("autoScrollToggleBtn");
+    var goTopBtn = document.getElementById("goTopBtn");
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("paused", !enabled);
+      toggleBtn.textContent = enabled
+        ? i18n.t("sidepanel_autoscroll_on")
+        : i18n.t("sidepanel_autoscroll_off");
+    }
+    if (goTopBtn) goTopBtn.classList.toggle("paused", !enabled);
   }
 
   renderList() {
@@ -232,6 +284,9 @@ class SidePanelApp {
       <button class="autoscroll-toggle ${this.autoScrollEnabled ? "" : "paused"}" id="autoScrollToggleBtn">
         ${this.esc(this.autoScrollEnabled ? i18n.t("sidepanel_autoscroll_on") : i18n.t("sidepanel_autoscroll_off"))}
       </button>
+      <button class="autoscroll-toggle go-top" id="goTopBtn">
+        🔝
+      </button>
     `;
 
     document.getElementById("generateBtn").addEventListener("click", () => {
@@ -254,15 +309,15 @@ class SidePanelApp {
         this.renderDetail(meeting);
       });
     });
+
     document
       .getElementById("autoScrollToggleBtn")
-      .addEventListener("click", (e) => {
-        this.autoScrollEnabled = !this.autoScrollEnabled;
-        e.currentTarget.classList.toggle("paused", !this.autoScrollEnabled);
-        e.currentTarget.textContent = this.autoScrollEnabled
-          ? i18n.t("sidepanel_autoscroll_on")
-          : i18n.t("sidepanel_autoscroll_off");
-      });
+      .addEventListener("click", () =>
+        this.setAutoScroll(!this.autoScrollEnabled),
+      );
+    document
+      .getElementById("goTopBtn")
+      .addEventListener("click", () => this.scrollToTop());
 
     this.renderTabContent(meeting, { animate: true });
     this.startDurationTicker(meeting);
@@ -353,6 +408,7 @@ class SidePanelApp {
         scrollContainer.scrollTop = scrollContainer.scrollHeight;
       });
     }
+    this.updateGoTopVisibility();
   }
 
   renderParticipationTab(meeting) {

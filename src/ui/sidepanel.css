@@ -339,6 +339,13 @@ select option {
   color: var(--muted);
   border-color: var(--danger);
 }
+.go-top {
+  left: auto;
+  right: 14px;
+}
+.go-top.visible {
+  display: flex;
+}
 
 .card {
   background: var(--panel);
