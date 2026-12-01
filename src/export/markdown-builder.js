@@ -12,6 +12,11 @@ export class MeetingReportMarkdownBuilder {
   constructor(meeting, options = {}) {
     this.meeting = meeting;
     this.includeFullTranscript = options.includeFullTranscript ?? true;
+    this.reportSections = options.reportSections || null;
+  }
+
+  _isEnabled(key) {
+    return !this.reportSections || this.reportSections[key] !== false;
   }
 
   build() {
@@ -40,6 +45,7 @@ export class MeetingReportMarkdownBuilder {
       const r = meeting.report;
 
       if (
+        this._isEnabled("effectivenessScore") &&
         r.effectivenessScore?.score !== null &&
         r.effectivenessScore?.score !== undefined
       ) {
@@ -53,11 +59,13 @@ export class MeetingReportMarkdownBuilder {
         parts.push("");
       }
 
-      parts.push("## خلاصه اجرایی");
-      parts.push(r.executiveSummary || "-");
-      parts.push("");
+      if (this._isEnabled("executiveSummary")) {
+        parts.push("## خلاصه اجرایی");
+        parts.push(r.executiveSummary || "-");
+        parts.push("");
+      }
 
-      if (r.sections?.length) {
+      if (this._isEnabled("sections") && r.sections?.length) {
         for (const section of r.sections) {
           const tags = [section.type, section.tone].filter(Boolean).join(" / ");
           parts.push(`### ${section.title}${tags ? ` (${tags})` : ""}`);
@@ -66,27 +74,35 @@ export class MeetingReportMarkdownBuilder {
         }
       }
 
-      parts.push("## تصمیمات");
-      (r.keyDecisions || []).forEach((d) => parts.push(`- ${d}`));
-      parts.push("");
+      if (this._isEnabled("keyDecisions")) {
+        parts.push("## تصمیمات");
+        (r.keyDecisions || []).forEach((d) => parts.push(`- ${d}`));
+        parts.push("");
+      }
 
-      parts.push("## اقدامات");
-      (r.actionItems || []).forEach((a) =>
-        parts.push(
-          `- [ ] ${a.description} (مسئول: ${a.owner || "نامشخص"} | موعد: ${a.dueDate || "نامشخص"})`,
-        ),
-      );
-      parts.push("");
+      if (this._isEnabled("actionItems")) {
+        parts.push("## اقدامات");
+        (r.actionItems || []).forEach((a) =>
+          parts.push(
+            `- [ ] ${a.description} (مسئول: ${a.owner || "نامشخص"} | موعد: ${a.dueDate || "نامشخص"})`,
+          ),
+        );
+        parts.push("");
+      }
 
-      parts.push("## سوالات باز");
-      (r.openQuestions || []).forEach((q) => parts.push(`- ${q}`));
-      parts.push("");
+      if (this._isEnabled("openQuestions")) {
+        parts.push("## سوالات باز");
+        (r.openQuestions || []).forEach((q) => parts.push(`- ${q}`));
+        parts.push("");
+      }
 
-      parts.push("## ریسک‌ها و نکات مهم");
-      (r.risks || []).forEach((rk) => parts.push(`- ${rk}`));
-      parts.push("");
+      if (this._isEnabled("risks")) {
+        parts.push("## ریسک‌ها و نکات مهم");
+        (r.risks || []).forEach((rk) => parts.push(`- ${rk}`));
+        parts.push("");
+      }
 
-      if (r.keyTopics?.length) {
+      if (this._isEnabled("keyTopics") && r.keyTopics?.length) {
         parts.push("## موضوعات کلیدی");
         r.keyTopics.forEach((t) =>
           parts.push(`- ${t.topic}${t.count ? ` (${t.count})` : ""}`),
@@ -94,7 +110,7 @@ export class MeetingReportMarkdownBuilder {
         parts.push("");
       }
 
-      if (r.sentimentBySpeaker?.length) {
+      if (this._isEnabled("sentimentBySpeaker") && r.sentimentBySpeaker?.length) {
         parts.push("## تحلیل احساسات به‌تفکیک گوینده");
         r.sentimentBySpeaker.forEach((s) =>
           parts.push(
@@ -104,7 +120,7 @@ export class MeetingReportMarkdownBuilder {
         parts.push("");
       }
 
-      if (r.tensionMoments?.length) {
+      if (this._isEnabled("tensionMoments") && r.tensionMoments?.length) {
         parts.push("## لحظات تنش‌دار");
         r.tensionMoments.forEach((t) =>
           parts.push(`- ${t.context} - ${t.description}`),
@@ -114,6 +130,7 @@ export class MeetingReportMarkdownBuilder {
 
       const ne = r.namedEntities;
       if (
+        this._isEnabled("namedEntities") &&
         ne &&
         (ne.people?.length ||
           ne.organizations?.length ||
@@ -133,7 +150,7 @@ export class MeetingReportMarkdownBuilder {
         parts.push("");
       }
 
-      if (r.glossary?.length) {
+      if (this._isEnabled("glossary") && r.glossary?.length) {
         parts.push("## واژه‌نامه اصطلاحات تخصصی");
         r.glossary.forEach((g) =>
           parts.push(`- **${g.term}**: ${g.definition}`),
@@ -142,6 +159,7 @@ export class MeetingReportMarkdownBuilder {
       }
 
       if (
+        this._isEnabled("conversationPatterns") &&
         r.conversationPatterns &&
         (r.conversationPatterns.mostQuestionsBy ||
           r.conversationPatterns.mostDecisionsBy ||
@@ -161,14 +179,17 @@ export class MeetingReportMarkdownBuilder {
         parts.push("");
       }
 
-      if (r.agreements?.length || r.disagreements?.length) {
+      if (
+        this._isEnabled("agreementsDisagreements") &&
+        (r.agreements?.length || r.disagreements?.length)
+      ) {
         parts.push("## توافق‌ها و اختلاف‌نظرها");
         (r.agreements || []).forEach((a) => parts.push(`- ✅ ${a}`));
         (r.disagreements || []).forEach((d) => parts.push(`- ❌ ${d}`));
         parts.push("");
       }
 
-      if (r.suggestedAgenda?.length) {
+      if (this._isEnabled("suggestedAgenda") && r.suggestedAgenda?.length) {
         parts.push("## پیشنهاد دستور جلسه‌ی بعدی");
         r.suggestedAgenda.forEach((item) => parts.push(`- ${item}`));
         parts.push("");

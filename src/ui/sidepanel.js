@@ -43,6 +43,11 @@ class SidePanelApp {
     this.manualContext = null;
     this.autoScrollEnabled = true;
     this.listCollapsed = false;
+    this.reportSections = null;
+  }
+
+  isSectionEnabled(key) {
+    return !this.reportSections || this.reportSections[key] !== false;
   }
 
   async init() {
@@ -231,6 +236,7 @@ class SidePanelApp {
     }
 
     const settings = await settingsStore.getAll();
+    this.reportSections = settings.reportSections || null;
     const allTemplates = [...PROMPT_TEMPLATES, ...settings.customTemplates];
     const activeProvider = settings.providers.find(
       (p) => p.id === settings.activeProviderId,
@@ -248,6 +254,25 @@ class SidePanelApp {
       : isManualProvider
         ? i18n.t("sidepanel_generate_manual")
         : i18n.t("sidepanel_generate_ai");
+
+    const showActionsTab = this.isSectionEnabled("actionItems");
+    const showAnalysisTab = [
+      "effectivenessScore",
+      "keyTopics",
+      "sentimentBySpeaker",
+      "tensionMoments",
+      "namedEntities",
+      "glossary",
+      "conversationPatterns",
+      "agreementsDisagreements",
+      "suggestedAgenda",
+    ].some((k) => this.isSectionEnabled(k));
+    if (
+      (this.activeTab === "actions" && !showActionsTab) ||
+      (this.activeTab === "analysis" && !showAnalysisTab)
+    ) {
+      this.activeTab = "transcript";
+    }
 
     root.innerHTML = `
       <div class="detail-header">
@@ -276,9 +301,9 @@ class SidePanelApp {
       <div class="tabs">
         <button class="tab-btn ${this.activeTab === "transcript" ? "active" : ""}" data-tab="transcript">${this.esc(i18n.t("sidepanel_tab_transcript"))}</button>
         <button class="tab-btn ${this.activeTab === "summary" ? "active" : ""}" data-tab="summary">${this.esc(i18n.t("sidepanel_tab_summary"))}</button>
-        <button class="tab-btn ${this.activeTab === "actions" ? "active" : ""}" data-tab="actions">${this.esc(i18n.t("sidepanel_tab_actions"))}</button>
+        ${showActionsTab ? `<button class="tab-btn ${this.activeTab === "actions" ? "active" : ""}" data-tab="actions">${this.esc(i18n.t("sidepanel_tab_actions"))}</button>` : ""}
         <button class="tab-btn ${this.activeTab === "participation" ? "active" : ""}" data-tab="participation">${this.esc(i18n.t("sidepanel_tab_participation"))}</button>
-        <button class="tab-btn ${this.activeTab === "analysis" ? "active" : ""}" data-tab="analysis">${this.esc(i18n.t("sidepanel_tab_analysis"))}</button>
+        ${showAnalysisTab ? `<button class="tab-btn ${this.activeTab === "analysis" ? "active" : ""}" data-tab="analysis">${this.esc(i18n.t("sidepanel_tab_analysis"))}</button>` : ""}
       </div>
       <div id="tabContent"></div>
       <button class="autoscroll-toggle ${this.autoScrollEnabled ? "" : "paused"}" id="autoScrollToggleBtn">
@@ -429,8 +454,16 @@ class SidePanelApp {
     if (!r)
       return `<div class="card"><p>${this.esc(i18n.t("sidepanel_no_analysis"))}</p></div>`;
 
-    const sectionsHtml = (r.sections || [])
-      .map((s) => {
+    const cards = [];
+
+    if (this.isSectionEnabled("executiveSummary")) {
+      cards.push(
+        `<div class="card"><h3>${this.esc(i18n.t("sidepanel_executive_summary_heading"))}</h3><p>${this.esc(r.executiveSummary)}</p></div>`,
+      );
+    }
+
+    if (this.isSectionEnabled("sections")) {
+      (r.sections || []).forEach((s) => {
         const badges = [
           s.type
             ? `<span class="badge">${this.esc(sectionTypeLabel(s.type))}</span>`
@@ -439,21 +472,45 @@ class SidePanelApp {
             ? `<span class="badge tone-badge tone-${this.esc(s.tone)}">${this.esc(toneLabel(s.tone))}</span>`
             : "",
         ].join("");
-        return `<div class="card"><h3>${this.esc(s.title)} ${badges}</h3><p>${this.esc(s.content)}</p></div>`;
-      })
-      .join("");
+        cards.push(
+          `<div class="card"><h3>${this.esc(s.title)} ${badges}</h3><p>${this.esc(s.content)}</p></div>`,
+        );
+      });
+    }
 
-    return `<div class="card"><h3>${this.esc(i18n.t("sidepanel_executive_summary_heading"))}</h3><p>${this.esc(r.executiveSummary)}</p></div>${sectionsHtml}
-      <div class="card"><h3>${this.esc(i18n.t("sidepanel_key_decisions_heading"))}</h3><ul>${(r.keyDecisions || []).map((d) => `<li>${this.esc(d)}</li>`).join("")}</ul></div>
-      <div class="card"><h3>${this.esc(i18n.t("sidepanel_open_questions_heading"))}</h3><ul>${(r.openQuestions || []).map((q) => `<li>${this.esc(q)}</li>`).join("")}</ul></div>
-      <div class="card"><h3>${this.esc(i18n.t("sidepanel_risks_heading"))}</h3><ul>${(r.risks || []).map((rk) => `<li>${this.esc(rk)}</li>`).join("")}</ul></div>`;
+    if (this.isSectionEnabled("keyDecisions")) {
+      cards.push(
+        `<div class="card"><h3>${this.esc(i18n.t("sidepanel_key_decisions_heading"))}</h3><ul>${(r.keyDecisions || []).map((d) => `<li>${this.esc(d)}</li>`).join("")}</ul></div>`,
+      );
+    }
+
+    if (this.isSectionEnabled("openQuestions")) {
+      cards.push(
+        `<div class="card"><h3>${this.esc(i18n.t("sidepanel_open_questions_heading"))}</h3><ul>${(r.openQuestions || []).map((q) => `<li>${this.esc(q)}</li>`).join("")}</ul></div>`,
+      );
+    }
+
+    if (this.isSectionEnabled("risks")) {
+      cards.push(
+        `<div class="card"><h3>${this.esc(i18n.t("sidepanel_risks_heading"))}</h3><ul>${(r.risks || []).map((rk) => `<li>${this.esc(rk)}</li>`).join("")}</ul></div>`,
+      );
+    }
+
+    return (
+      cards.join("") ||
+      `<div class="card"><p>${this.esc(i18n.t("sidepanel_no_analysis"))}</p></div>`
+    );
   }
 
   renderAnalysisTab(r) {
     if (!r)
       return `<div class="card"><p>${this.esc(i18n.t("sidepanel_no_analysis"))}</p></div>`;
     const e = r.effectivenessScore;
-    const hasScore = e && e.score !== null && e.score !== undefined;
+    const hasScore =
+      this.isSectionEnabled("effectivenessScore") &&
+      e &&
+      e.score !== null &&
+      e.score !== undefined;
 
     const scoreCard = hasScore
       ? `<div class="card score-card">
@@ -463,35 +520,39 @@ class SidePanelApp {
         </div>`
       : "";
 
-    const topicsCard = r.keyTopics?.length
-      ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_key_topics_heading"))}</h3><ul>${r.keyTopics
-          .map(
-            (t) =>
-              `<li>${this.esc(t.topic)}${t.count ? ` <span class="badge">${this.esc(String(t.count))}</span>` : ""}</li>`,
-          )
-          .join("")}</ul></div>`
-      : "";
+    const topicsCard =
+      this.isSectionEnabled("keyTopics") && r.keyTopics?.length
+        ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_key_topics_heading"))}</h3><ul>${r.keyTopics
+            .map(
+              (t) =>
+                `<li>${this.esc(t.topic)}${t.count ? ` <span class="badge">${this.esc(String(t.count))}</span>` : ""}</li>`,
+            )
+            .join("")}</ul></div>`
+        : "";
 
-    const sentimentCard = r.sentimentBySpeaker?.length
-      ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_sentiment_heading"))}</h3><ul>${r.sentimentBySpeaker
-          .map(
-            (s) =>
-              `<li>${this.esc(s.speaker)} - ${this.esc(s.sentiment)}${s.note ? " - " + this.esc(s.note) : ""}</li>`,
-          )
-          .join("")}</ul></div>`
-      : "";
+    const sentimentCard =
+      this.isSectionEnabled("sentimentBySpeaker") && r.sentimentBySpeaker?.length
+        ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_sentiment_heading"))}</h3><ul>${r.sentimentBySpeaker
+            .map(
+              (s) =>
+                `<li>${this.esc(s.speaker)} - ${this.esc(s.sentiment)}${s.note ? " - " + this.esc(s.note) : ""}</li>`,
+            )
+            .join("")}</ul></div>`
+        : "";
 
-    const tensionCard = r.tensionMoments?.length
-      ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_tension_heading"))}</h3><ul>${r.tensionMoments
-          .map(
-            (t) =>
-              `<li><b>${this.esc(t.context)}</b> - ${this.esc(t.description)}</li>`,
-          )
-          .join("")}</ul></div>`
-      : "";
+    const tensionCard =
+      this.isSectionEnabled("tensionMoments") && r.tensionMoments?.length
+        ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_tension_heading"))}</h3><ul>${r.tensionMoments
+            .map(
+              (t) =>
+                `<li><b>${this.esc(t.context)}</b> - ${this.esc(t.description)}</li>`,
+            )
+            .join("")}</ul></div>`
+        : "";
 
     const ne = r.namedEntities;
     const nerCard =
+      this.isSectionEnabled("namedEntities") &&
       ne &&
       (ne.people?.length ||
         ne.organizations?.length ||
@@ -507,18 +568,21 @@ class SidePanelApp {
           </ul></div>`
         : "";
 
-    const glossaryCard = r.glossary?.length
-      ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_glossary_heading"))}</h3><ul>${r.glossary
-          .map(
-            (g) =>
-              `<li class="glossary-term"><b>${this.esc(g.term)}</b> ${this.esc(g.definition)}</li>`,
-          )
-          .join("")}</ul></div>`
-      : "";
+    const glossaryCard =
+      this.isSectionEnabled("glossary") && r.glossary?.length
+        ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_glossary_heading"))}</h3><ul>${r.glossary
+            .map(
+              (g) =>
+                `<li class="glossary-term"><b>${this.esc(g.term)}</b> ${this.esc(g.definition)}</li>`,
+            )
+            .join("")}</ul></div>`
+        : "";
 
     const cp = r.conversationPatterns;
     const patternsCard =
-      cp && (cp.mostQuestionsBy || cp.mostDecisionsBy || cp.notes)
+      this.isSectionEnabled("conversationPatterns") &&
+      cp &&
+      (cp.mostQuestionsBy || cp.mostDecisionsBy || cp.notes)
         ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_patterns_heading"))}</h3><ul>
             ${cp.mostQuestionsBy ? `<li>${this.esc(cp.mostQuestionsBy)}</li>` : ""}
             ${cp.mostDecisionsBy ? `<li>${this.esc(cp.mostDecisionsBy)}</li>` : ""}
@@ -527,7 +591,8 @@ class SidePanelApp {
         : "";
 
     const agreementsCard =
-      r.agreements?.length || r.disagreements?.length
+      this.isSectionEnabled("agreementsDisagreements") &&
+      (r.agreements?.length || r.disagreements?.length)
         ? `<div class="card">
             <h3>${this.esc(i18n.t("sidepanel_agreements_heading"))}</h3>
             <ul>${(r.agreements || []).map((a) => `<li>${this.esc(a)}</li>`).join("")}</ul>
@@ -536,11 +601,12 @@ class SidePanelApp {
           </div>`
         : "";
 
-    const agendaCard = r.suggestedAgenda?.length
-      ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_agenda_heading"))}</h3><ul>${r.suggestedAgenda
-          .map((item) => `<li>${this.esc(item)}</li>`)
-          .join("")}</ul></div>`
-      : "";
+    const agendaCard =
+      this.isSectionEnabled("suggestedAgenda") && r.suggestedAgenda?.length
+        ? `<div class="card"><h3>${this.esc(i18n.t("sidepanel_agenda_heading"))}</h3><ul>${r.suggestedAgenda
+            .map((item) => `<li>${this.esc(item)}</li>`)
+            .join("")}</ul></div>`
+        : "";
 
     const cards = [
       scoreCard,
@@ -647,7 +713,9 @@ class SidePanelApp {
       this.renderDetail(toMeeting(raw));
     } catch (err) {
       errorEl.textContent =
-        err.message || i18n.t("sidepanel_manual_parse_error");
+        err.message === "INVALID_AI_JSON"
+          ? i18n.t("sidepanel_manual_parse_error")
+          : err.message || i18n.t("sidepanel_manual_parse_error");
     } finally {
       btn.disabled = false;
     }

@@ -31,13 +31,17 @@ function participationListHtml(meeting) {
     .join("");
 }
 
-function extendedAnalysisHtml(meeting) {
+function isSectionEnabled(reportSections, key) {
+  return !reportSections || reportSections[key] !== false;
+}
+
+function extendedAnalysisHtml(meeting, reportSections) {
   var r = meeting.report;
   if (!r) return "";
   var parts = [];
 
   var e = r.effectivenessScore;
-  if (e && e.score !== null && e.score !== undefined) {
+  if (isSectionEnabled(reportSections, "effectivenessScore") && e && e.score !== null && e.score !== undefined) {
     parts.push(
       "<h2>امتیاز اثربخشی جلسه</h2><p><b>" +
         escapeHtml(String(e.score)) +
@@ -62,7 +66,7 @@ function extendedAnalysisHtml(meeting) {
     );
   }
 
-  if (r.keyTopics && r.keyTopics.length) {
+  if (isSectionEnabled(reportSections, "keyTopics") && r.keyTopics && r.keyTopics.length) {
     parts.push(
       "<h2>موضوعات کلیدی</h2><ul>" +
         r.keyTopics
@@ -79,7 +83,7 @@ function extendedAnalysisHtml(meeting) {
     );
   }
 
-  if (r.sentimentBySpeaker && r.sentimentBySpeaker.length) {
+  if (isSectionEnabled(reportSections, "sentimentBySpeaker") && r.sentimentBySpeaker && r.sentimentBySpeaker.length) {
     parts.push(
       "<h2>احساسات به تفکیک گوینده</h2><ul>" +
         r.sentimentBySpeaker
@@ -98,7 +102,7 @@ function extendedAnalysisHtml(meeting) {
     );
   }
 
-  if (r.tensionMoments && r.tensionMoments.length) {
+  if (isSectionEnabled(reportSections, "tensionMoments") && r.tensionMoments && r.tensionMoments.length) {
     parts.push(
       "<h2>لحظات تنش</h2><ul>" +
         r.tensionMoments
@@ -118,6 +122,7 @@ function extendedAnalysisHtml(meeting) {
 
   var ne = r.namedEntities;
   if (
+    isSectionEnabled(reportSections, "namedEntities") &&
     ne &&
     ((ne.people && ne.people.length) ||
       (ne.organizations && ne.organizations.length) ||
@@ -148,7 +153,7 @@ function extendedAnalysisHtml(meeting) {
     );
   }
 
-  if (r.glossary && r.glossary.length) {
+  if (isSectionEnabled(reportSections, "glossary") && r.glossary && r.glossary.length) {
     parts.push(
       "<h2>واژه‌نامه</h2><ul>" +
         r.glossary
@@ -167,7 +172,7 @@ function extendedAnalysisHtml(meeting) {
   }
 
   var cp = r.conversationPatterns;
-  if (cp && (cp.mostQuestionsBy || cp.mostDecisionsBy || cp.notes)) {
+  if (isSectionEnabled(reportSections, "conversationPatterns") && cp && (cp.mostQuestionsBy || cp.mostDecisionsBy || cp.notes)) {
     parts.push(
       "<h2>الگوهای گفتگو</h2><ul>" +
         (cp.mostQuestionsBy
@@ -182,8 +187,9 @@ function extendedAnalysisHtml(meeting) {
   }
 
   if (
-    (r.agreements && r.agreements.length) ||
-    (r.disagreements && r.disagreements.length)
+    isSectionEnabled(reportSections, "agreementsDisagreements") &&
+    ((r.agreements && r.agreements.length) ||
+    (r.disagreements && r.disagreements.length))
   ) {
     parts.push(
       "<h2>توافقات و اختلافات</h2><ul>" +
@@ -201,7 +207,7 @@ function extendedAnalysisHtml(meeting) {
     );
   }
 
-  if (r.suggestedAgenda && r.suggestedAgenda.length) {
+  if (isSectionEnabled(reportSections, "suggestedAgenda") && r.suggestedAgenda && r.suggestedAgenda.length) {
     parts.push(
       "<h2>دستور جلسه پیشنهادی بعدی</h2><ul>" +
         r.suggestedAgenda
@@ -216,9 +222,12 @@ function extendedAnalysisHtml(meeting) {
   return parts.join("");
 }
 
-async function getIncludeFullTranscript() {
+async function getExportOptions() {
   var settings = await settingsStore.getAll();
-  return !!settings.includeFullTranscript;
+  return {
+    includeFullTranscript: !!settings.includeFullTranscript,
+    reportSections: settings.reportSections || null,
+  };
 }
 
 /**
@@ -241,14 +250,14 @@ export class BaseExporter {
 
 export class TxtExporter extends BaseExporter {
   async export(meeting) {
-    var includeFullTranscript = await getIncludeFullTranscript();
+    var opts = await getExportOptions();
     var participation = meeting.speakerParticipation
       .map(function (p) {
         return p.speaker + ": " + p.percentage + "%";
       })
       .join("\n");
     var pieces = [];
-    if (includeFullTranscript) pieces.push(meeting.plainTranscript);
+    if (opts.includeFullTranscript) pieces.push(meeting.plainTranscript);
     if (participation) pieces.push("--- مشارکت ---\n" + participation);
     pieces.push("mhkarami97.ir");
     var text = pieces.join("\n\n");
@@ -259,9 +268,10 @@ export class TxtExporter extends BaseExporter {
 
 export class MarkdownExporter extends BaseExporter {
   async export(meeting) {
-    var includeFullTranscript = await getIncludeFullTranscript();
+    var opts = await getExportOptions();
     var markdown = new MeetingReportMarkdownBuilder(meeting, {
-      includeFullTranscript: includeFullTranscript,
+      includeFullTranscript: opts.includeFullTranscript,
+      reportSections: opts.reportSections,
     }).build();
     var blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
     this.download(blob, safeName(meeting) + ".md");
@@ -275,41 +285,57 @@ export class MarkdownExporter extends BaseExporter {
  */
 export class WordExporter extends BaseExporter {
   async export(meeting) {
-    var includeFullTranscript = await getIncludeFullTranscript();
-    var html = this.buildHtml(meeting, includeFullTranscript);
+    var opts = await getExportOptions();
+    var html = this.buildHtml(meeting, opts.includeFullTranscript, opts.reportSections);
     var blob = new Blob(["\ufeff", html], {
       type: "application/msword;charset=utf-8",
     });
     this.download(blob, safeName(meeting) + ".doc");
   }
 
-  buildHtml(meeting, includeFullTranscript) {
+  buildHtml(meeting, includeFullTranscript, reportSections) {
     var r = meeting.report;
-    var decisions = ((r && r.keyDecisions) || [])
-      .map(function (d) {
-        return "<li>" + escapeHtml(d) + "</li>";
-      })
-      .join("");
-    var actions = ((r && r.actionItems) || [])
-      .map(function (a) {
-        return (
-          "<li>" +
-          escapeHtml(a.description) +
-          (a.owner ? " - " + escapeHtml(a.owner) : "") +
-          "</li>"
-        );
-      })
-      .join("");
-    var questions = ((r && r.openQuestions) || [])
-      .map(function (q) {
-        return "<li>" + escapeHtml(q) + "</li>";
-      })
-      .join("");
-    var risks = ((r && r.risks) || [])
-      .map(function (rk) {
-        return "<li>" + escapeHtml(rk) + "</li>";
-      })
-      .join("");
+    var decisions = isSectionEnabled(reportSections, "keyDecisions")
+      ? ((r && r.keyDecisions) || [])
+          .map(function (d) {
+            return "<li>" + escapeHtml(d) + "</li>";
+          })
+          .join("")
+      : "";
+    var actions = isSectionEnabled(reportSections, "actionItems")
+      ? ((r && r.actionItems) || [])
+          .map(function (a) {
+            return (
+              "<li>" +
+              escapeHtml(a.description) +
+              (a.owner ? " - " + escapeHtml(a.owner) : "") +
+              "</li>"
+            );
+          })
+          .join("")
+      : "";
+    var questions = isSectionEnabled(reportSections, "openQuestions")
+      ? ((r && r.openQuestions) || [])
+          .map(function (q) {
+            return "<li>" + escapeHtml(q) + "</li>";
+          })
+          .join("")
+      : "";
+    var risks = isSectionEnabled(reportSections, "risks")
+      ? ((r && r.risks) || [])
+          .map(function (rk) {
+            return "<li>" + escapeHtml(rk) + "</li>";
+          })
+          .join("")
+      : "";
+    var sectionsHtml =
+      isSectionEnabled(reportSections, "sections") && r && r.sections && r.sections.length
+        ? r.sections
+            .map(function (s) {
+              return "<h3>" + escapeHtml(s.title) + "</h3><p>" + escapeHtml(s.content) + "</p>";
+            })
+            .join("")
+        : "";
     var segmentsHtml = includeFullTranscript
       ? "<h2>رونوشت کامل</h2>" +
         meeting.segments
@@ -332,23 +358,24 @@ export class WordExporter extends BaseExporter {
       '<body dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif">' +
       "<h1>" +
       escapeHtml(meeting.title) +
-      "</h1>" +     
-      extendedAnalysisHtml(meeting) +
-      "<h2>خلاصه اجرایی</h2><p>" +
-      escapeHtml((r && r.executiveSummary) || "-") +
-      "</p>" +
-      "<h2>تصمیمات کلیدی</h2><ul>" +
-      decisions +
-      "</ul>" +
-      "<h2>اقدامات</h2><ul>" +
-      actions +
-      "</ul>" +
-      "<h2>سؤالات باز</h2><ul>" +
-      questions +
-      "</ul>" +
-      "<h2>ریسک‌ها</h2><ul>" +
-      risks +
-      "</ul>" +
+      "</h1>" +
+      extendedAnalysisHtml(meeting, reportSections) +
+      (isSectionEnabled(reportSections, "executiveSummary")
+        ? "<h2>خلاصه اجرایی</h2><p>" + escapeHtml((r && r.executiveSummary) || "-") + "</p>"
+        : "") +
+      sectionsHtml +
+      (isSectionEnabled(reportSections, "keyDecisions")
+        ? "<h2>تصمیمات کلیدی</h2><ul>" + decisions + "</ul>"
+        : "") +
+      (isSectionEnabled(reportSections, "actionItems")
+        ? "<h2>اقدامات</h2><ul>" + actions + "</ul>"
+        : "") +
+      (isSectionEnabled(reportSections, "openQuestions")
+        ? "<h2>سؤالات باز</h2><ul>" + questions + "</ul>"
+        : "") +
+      (isSectionEnabled(reportSections, "risks")
+        ? "<h2>ریسک‌ها</h2><ul>" + risks + "</ul>"
+        : "") +
       "<h2>مشارکت گویندگان</h2><ul>" +
       participationListHtml(meeting) +
       "</ul>" +
@@ -361,34 +388,74 @@ export class WordExporter extends BaseExporter {
 
 export class PdfExporter extends BaseExporter {
   async export(meeting) {
-    var includeFullTranscript = await getIncludeFullTranscript();
-    var html = this.buildPrintableHtml(meeting, includeFullTranscript);
+    var opts = await getExportOptions();
+    var html = this.buildPrintableHtml(meeting, opts.includeFullTranscript, opts.reportSections);
     var blob = new Blob([html], { type: "text/html;charset=utf-8" });
     var blobUrl = URL.createObjectURL(blob);
     var printWindow = window.open(blobUrl, "_blank");
     if (!printWindow) return;
-    printWindow.addEventListener("load", function () {
+    printWindow.addEventListener("load", async function () {
       printWindow.document.title = meeting.title;
-      printWindow.focus();
-      printWindow.print();
+      try {
+        if (printWindow.document.fonts && printWindow.document.fonts.ready) {
+          await Promise.race([
+            printWindow.document.fonts.ready,
+            new Promise(function (resolve) {
+              setTimeout(resolve, 3000);
+            }),
+          ]);
+        }
+      } catch (_e) {
+        // Ignore font wait errors and proceed to print
+      }
+      printWindow.requestAnimationFrame(function () {
+        printWindow.focus();
+        printWindow.print();
+      });
     });
     setTimeout(function () {
       URL.revokeObjectURL(blobUrl);
     }, 60000);
   }
 
-  buildPrintableHtml(meeting, includeFullTranscript) {
+  buildPrintableHtml(meeting, includeFullTranscript, reportSections) {
     var r = meeting.report;
-    var decisions = ((r && r.keyDecisions) || [])
-      .map(function (d) {
-        return "<li>" + escapeHtml(d) + "</li>";
-      })
-      .join("");
-    var actions = ((r && r.actionItems) || [])
-      .map(function (a) {
-        return "<li>" + escapeHtml(a.description) + "</li>";
-      })
-      .join("");
+    var decisions = isSectionEnabled(reportSections, "keyDecisions")
+      ? ((r && r.keyDecisions) || [])
+          .map(function (d) {
+            return "<li>" + escapeHtml(d) + "</li>";
+          })
+          .join("")
+      : "";
+    var actions = isSectionEnabled(reportSections, "actionItems")
+      ? ((r && r.actionItems) || [])
+          .map(function (a) {
+            return "<li>" + escapeHtml(a.description) + "</li>";
+          })
+          .join("")
+      : "";
+    var questions = isSectionEnabled(reportSections, "openQuestions")
+      ? ((r && r.openQuestions) || [])
+          .map(function (q) {
+            return "<li>" + escapeHtml(q) + "</li>";
+          })
+          .join("")
+      : "";
+    var risks = isSectionEnabled(reportSections, "risks")
+      ? ((r && r.risks) || [])
+          .map(function (rk) {
+            return "<li>" + escapeHtml(rk) + "</li>";
+          })
+          .join("")
+      : "";
+    var sectionsHtml =
+      isSectionEnabled(reportSections, "sections") && r && r.sections && r.sections.length
+        ? r.sections
+            .map(function (s) {
+              return "<h3>" + escapeHtml(s.title) + "</h3><p>" + escapeHtml(s.content) + "</p>";
+            })
+            .join("")
+        : "";
     var segmentsHtml = includeFullTranscript
       ? "<h2>رونوشت کامل</h2><div>" +
         meeting.segments
@@ -407,23 +474,30 @@ export class PdfExporter extends BaseExporter {
 
     return (
       '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
-      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap">' +
-      "<style>body{font-family:Vazirmatn,Tahoma,sans-serif;padding:32px;line-height:1.8}h1{color:#4c1d95}h2{color:#2563eb;border-bottom:1px solid #eee;padding-bottom:4px}.site-footer{margin-top:24px;padding-top:8px;border-top:1px solid #eee;font-size:11px;color:#888;text-align:center}</style>" +
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=block">' +
+      "<style>*{font-family:'Vazirmatn',Tahoma,sans-serif}body{font-family:'Vazirmatn',Tahoma,sans-serif;padding:32px;line-height:1.8}h1{color:#4c1d95}h2{color:#2563eb;border-bottom:1px solid #eee;padding-bottom:4px}.site-footer{margin-top:24px;padding-top:8px;border-top:1px solid #eee;font-size:11px;color:#888;text-align:center}</style>" +
       "</head><body>" +
       "<h1>" +
       escapeHtml(meeting.title) +
       "</h1>" +
-      "<h2>خلاصه اجرایی</h2><p>" +
-      escapeHtml((r && r.executiveSummary) || "-") +
-      "</p>" +     
-      extendedAnalysisHtml(meeting) +      
-      "<h2>تصمیمات کلیدی</h2><ul>" +
-      decisions +
-      "</ul>" +
-      "<h2>اقدامات</h2><ul>" +
-      actions +
-      "</ul>" +
-       "<h2>مشارکت گویندگان</h2><ul>" +
+      (isSectionEnabled(reportSections, "executiveSummary")
+        ? "<h2>خلاصه اجرایی</h2><p>" + escapeHtml((r && r.executiveSummary) || "-") + "</p>"
+        : "") +
+      sectionsHtml +
+      extendedAnalysisHtml(meeting, reportSections) +
+      (isSectionEnabled(reportSections, "keyDecisions")
+        ? "<h2>تصمیمات کلیدی</h2><ul>" + decisions + "</ul>"
+        : "") +
+      (isSectionEnabled(reportSections, "actionItems")
+        ? "<h2>اقدامات</h2><ul>" + actions + "</ul>"
+        : "") +
+      (isSectionEnabled(reportSections, "openQuestions")
+        ? "<h2>سؤالات باز</h2><ul>" + questions + "</ul>"
+        : "") +
+      (isSectionEnabled(reportSections, "risks")
+        ? "<h2>ریسک‌ها</h2><ul>" + risks + "</ul>"
+        : "") +
+      "<h2>مشارکت گویندگان</h2><ul>" +
       participationListHtml(meeting) +
       "</ul>" +
       segmentsHtml +

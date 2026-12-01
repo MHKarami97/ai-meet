@@ -10,124 +10,154 @@
   <div class="page">
     <h1 data-i18n="app_name">AI Meet</h1>
 
-    <section class="section">
-      <h2 data-i18n="options_provider_heading">پروویدر هوش مصنوعی</h2>
-      <p class="hint" data-i18n="options_provider_hint">می‌توانید چند Provider تعریف کنید (Gemini، OpenAI، یا حالت «بدون کلید») و هرکدام را برای جلسات مختلف انتخاب کنید. کلید API فقط در همین دستگاه ذخیره می‌شود.</p>
-      <div id="providerList"></div>
-      <button class="btn btn-secondary" id="addProviderBtn" data-i18n="options_add_provider">افزودن Provider</button>
-    </section>
+    <nav class="options-tabs" role="tablist">
+      <button type="button" class="options-tab active" data-tab="ai" data-i18n="options_tab_ai">هوش مصنوعی و پرامپت</button>
+      <button type="button" class="options-tab" data-tab="export" data-i18n="options_tab_export">گزارش و خروجی</button>
+      <button type="button" class="options-tab" data-tab="meet" data-i18n="options_tab_meet">Google Meet</button>
+      <button type="button" class="options-tab" data-tab="sync" data-i18n="options_tab_sync">همگام‌سازی</button>
+      <button type="button" class="options-tab" data-tab="general" data-i18n="options_tab_general">عمومی و درباره</button>
+    </nav>
 
-    <section class="section">
-      <h2 data-i18n="options_template_heading">قالب پرامپت پیش‌فرض</h2>
-      <p class="hint" data-i18n="options_template_hint">برای هر جلسه می‌توانید قالب را عوض کنید؛ این فقط پیش‌فرض ابتدایی است.</p>
-      <div class="row">
-        <select id="defaultTemplateSelect"></select>
-      </div>
-      <div id="templateList"></div>
-      <button class="btn btn-secondary" id="addTemplateBtn" data-i18n="options_add_template">افزودن قالب سفارشی</button>
-    </section>
+    <div class="options-tab-panel active" data-tab-panel="ai">
+      <section class="section">
+        <h2 data-i18n="options_provider_heading">پروویدر هوش مصنوعی</h2>
+        <p class="hint" data-i18n="options_provider_hint">می‌توانید چند Provider تعریف کنید (Gemini، OpenAI، یا حالت «بدون کلید») و هرکدام را برای جلسات مختلف انتخاب کنید. کلید API فقط در همین دستگاه ذخیره می‌شود.</p>
+        <div id="providerList"></div>
+        <button class="btn btn-secondary" id="addProviderBtn" data-i18n="options_add_provider">افزودن Provider</button>
+      </section>
 
-    <section class="section">
-      <h2 data-i18n="options_meet_heading">زبان زیرنویس Google Meet</h2>
-      <div class="row">
-        <label><input type="radio" name="languageMode" value="auto"> <span data-i18n="options_language_mode_auto">تشخیص خودکار زبان</span></label>
-        <label><input type="radio" name="languageMode" value="manual"> <span data-i18n="options_language_mode_manual">انتخاب دستی زبان</span></label>
-      </div>
-      <div class="row">
-        <label data-i18n="options_language_meet_heading">زبان</label>
-        <select id="defaultLanguageSelect">
-          <option value="fa">فارسی</option>
-          <option value="en">English</option>
-          <option value="ar">العربية</option>
-        </select>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="hideCaptionsUi"> <span data-i18n="options_hide_captions_label">پنهان‌سازی پنل زیرنویس روی صفحه‌ی Meet</span></label>
-      </div>
-      <p class="hint" data-i18n="options_hide_captions_hint">پیش‌فرض خاموش است. اگر روشن باشد، جای کادر زیرنویس روی صفحه‌ی Google Meet در حین ضبط آزاد می‌شود؛ ضبط و رونوشت‌برداری افزونه بدون تغییر ادامه دارد، چون از روی DOM همان کادر (حتی مخفی) خوانده می‌شود. توجه: زبان زیرنویس زنده باید از داخل Google Meet روی همان زبان تنظیم شود (Settings &gt; Captions).</p>
-    </section>
+      <section class="section">
+        <h2 data-i18n="options_template_heading">قالب پرامپت پیش‌فرض</h2>
+        <p class="hint" data-i18n="options_template_hint">برای هر جلسه می‌توانید قالب را عوض کنید؛ این فقط پیش‌فرض ابتدایی است.</p>
+        <div class="row">
+          <select id="defaultTemplateSelect"></select>
+        </div>
+        <div id="templateList"></div>
+        <button class="btn btn-secondary" id="addTemplateBtn" data-i18n="options_add_template">افزودن قالب سفارشی</button>
+      </section>
+    </div>
 
-    <section class="section">
-      <h2 data-i18n="options_export_heading">تنظیمات خروجی</h2>
-      <div class="row">
-        <label><input type="checkbox" id="includeFullTranscript"> <span data-i18n="options_include_transcript_label">افزودن رونوشت کامل به فایل‌های TXT، Markdown، Word و PDF</span></label>
-      </div>
-      <p class="hint" data-i18n="options_include_transcript_hint">پیش‌فرض خاموش است - یعنی این چهار خروجی فقط شامل خلاصه، تصمیمات، اقدامات و تحلیل پیشرفته می‌شوند، نه رونوشت کامل جلسه.</p>
-    </section>
+    <div class="options-tab-panel" data-tab-panel="export">
+      <section class="section">
+        <h2 data-i18n="options_report_sections_heading">بخش‌های گزارش و تحلیل</h2>
+        <p class="hint" data-i18n="options_report_sections_hint">بخش‌هایی که تیک آن‌ها را بردارید در ساخت پرامپت AI، نمایش داخل افزونه و تمام فایل‌های خروجی لحاظ نمی‌شوند.</p>
+        <div class="section-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="selectAllSectionsBtn" data-i18n="options_sections_select_all">انتخاب همه</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="deselectAllSectionsBtn" data-i18n="options_sections_deselect_all">لغو همه</button>
+        </div>
+        <div id="reportSectionsList" class="sections-grid"></div>
+      </section>
 
-    <section class="section">
-      <h2 data-i18n="options_sync_heading">همگام‌سازی با Git</h2>
-      <div class="row">
-        <label><input type="checkbox" id="syncEnabled"> <span data-i18n="options_sync_enable_label">فعال‌سازی همگام‌سازی خودکار</span></label>
-      </div>
-      <div class="row">
-        <label data-i18n="sync_github_service">سرویس</label>
-        <select id="syncProvider">
-          <option value="github">GitHub</option>
-          <option value="gitlab">GitLab</option>
-          <option value="azure-devops">Azure DevOps / TFS</option>
-        </select>
-      </div>
-      <div class="row">
-        <label id="syncBaseUrlLabel">آدرس پایه</label>
-        <input id="syncBaseUrl" type="text" placeholder="https://gitlab.mycompany.com">
-      </div>
-      <div class="row">
-        <label id="syncTokenLabel">Token</label>
-        <input id="syncToken" type="password" placeholder="ghp_...">
-      </div>
-      <div class="row">
-        <label id="syncOwnerLabel">صاحب مخزن</label>
-        <input id="syncOwner" type="text" placeholder="MHKarami97">
-      </div>
-      <div class="row" id="syncProjectRow">
-        <label data-i18n="sync_project_label">پروژه (فقط Azure DevOps)</label>
-        <input id="syncProject" type="text" placeholder="AI Meet">
-      </div>
-      <div class="row">
-        <label id="syncRepoLabel">نام مخزن</label>
-        <input id="syncRepo" type="text" placeholder="meeting-archive">
-      </div>
-      <div class="row">
-        <label data-i18n="sync_branch_label">شاخه</label>
-        <input id="syncBranch" type="text" value="main">
-      </div>
-      <div class="row">
-        <label data-i18n="sync_pathprefix_label">پیشوند مسیر</label>
-        <input id="syncPathPrefix" type="text" value="meetings/">
-      </div>
-      <p class="hint" id="syncHint"></p>
-    </section>
+      <section class="section">
+        <h2 data-i18n="options_export_heading">تنظیمات خروجی</h2>
+        <div class="row">
+          <label><input type="checkbox" id="includeFullTranscript"> <span data-i18n="options_include_transcript_label">افزودن رونوشت کامل به فایل‌های TXT، Markdown، Word و PDF</span></label>
+        </div>
+        <p class="hint" data-i18n="options_include_transcript_hint">پیش‌فرض خاموش است - یعنی این چهار خروجی فقط شامل خلاصه، تصمیمات، اقدامات و تحلیل پیشرفته می‌شوند، نه رونوشت کامل جلسه.</p>
+      </section>
+    </div>
 
-    <section class="section">
-      <h2 data-i18n="options_language_heading">زبان افزونه</h2>
-      <p class="hint" data-i18n="options_language_hint">زبان تمام صفحات این افزونه (تنظیمات و پنل کناری) را تغییر می‌دهد؛ مستقل از زبان مرورگر.</p>
-      <div class="row">
-        <select id="uiLanguageSelect">
-          <option value="fa" data-i18n="options_language_fa">فارسی</option>
-          <option value="en" data-i18n="options_language_en">English</option>
-        </select>
-      </div>
-    </section>
+    <div class="options-tab-panel" data-tab-panel="meet">
+      <section class="section">
+        <h2 data-i18n="options_meet_heading">زبان زیرنویس Google Meet</h2>
+        <div class="row">
+          <label><input type="radio" name="languageMode" value="auto"> <span data-i18n="options_language_mode_auto">تشخیص خودکار زبان</span></label>
+          <label><input type="radio" name="languageMode" value="manual"> <span data-i18n="options_language_mode_manual">انتخاب دستی زبان</span></label>
+        </div>
+        <div class="row">
+          <label data-i18n="options_language_meet_heading">زبان</label>
+          <select id="defaultLanguageSelect">
+            <option value="fa">فارسی</option>
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="hideCaptionsUi"> <span data-i18n="options_hide_captions_label">پنهان‌سازی پنل زیرنویس روی صفحه‌ی Meet</span></label>
+        </div>
+        <p class="hint" data-i18n="options_hide_captions_hint">پیش‌فرض خاموش است. اگر روشن باشد، جای کادر زیرنویس روی صفحه‌ی Google Meet در حین ضبط آزاد می‌شود؛ ضبط و رونوشت‌برداری افزونه بدون تغییر ادامه دارد، چون از روی DOM همان کادر (حتی مخفی) خوانده می‌شود. توجه: زبان زیرنویس زنده باید از داخل Google Meet روی همان زبان تنظیم شود (Settings &gt; Captions).</p>
+      </section>
+    </div>
 
-    <section class="section">
-      <h2 data-i18n="options_theme_heading">پوسته</h2>
-      <div class="row">
-        <label><input type="radio" name="theme" value="dark"> <span data-i18n="options_theme_dark">تیره</span></label>
-        <label><input type="radio" name="theme" value="light"> <span data-i18n="options_theme_light">روشن</span></label>
-      </div>
-    </section>
+    <div class="options-tab-panel" data-tab-panel="sync">
+      <section class="section">
+        <h2 data-i18n="options_sync_heading">همگام‌سازی با Git</h2>
+        <div class="row">
+          <label><input type="checkbox" id="syncEnabled"> <span data-i18n="options_sync_enable_label">فعال‌سازی همگام‌سازی خودکار</span></label>
+        </div>
+        <div class="row">
+          <label data-i18n="sync_github_service">سرویس</label>
+          <select id="syncProvider">
+            <option value="github">GitHub</option>
+            <option value="gitlab">GitLab</option>
+            <option value="azure-devops">Azure DevOps / TFS</option>
+          </select>
+        </div>
+        <div class="row">
+          <label id="syncBaseUrlLabel">آدرس پایه</label>
+          <input id="syncBaseUrl" type="text" placeholder="https://gitlab.mycompany.com">
+        </div>
+        <div class="row">
+          <label id="syncTokenLabel">Token</label>
+          <input id="syncToken" type="password" placeholder="ghp_...">
+        </div>
+        <div class="row">
+          <label id="syncOwnerLabel">صاحب مخزن</label>
+          <input id="syncOwner" type="text" placeholder="MHKarami97">
+        </div>
+        <div class="row" id="syncProjectRow">
+          <label data-i18n="sync_project_label">پروژه (فقط Azure DevOps)</label>
+          <input id="syncProject" type="text" placeholder="AI Meet">
+        </div>
+        <div class="row">
+          <label id="syncRepoLabel">نام مخزن</label>
+          <input id="syncRepo" type="text" placeholder="meeting-archive">
+        </div>
+        <div class="row">
+          <label data-i18n="sync_branch_label">شاخه</label>
+          <input id="syncBranch" type="text" value="main">
+        </div>
+        <div class="row">
+          <label data-i18n="sync_pathprefix_label">پیشوند مسیر</label>
+          <input id="syncPathPrefix" type="text" value="meetings/">
+        </div>
+        <p class="hint" id="syncHint"></p>
+      </section>
+    </div>
 
-    <section class="section about-section">
-      <h2 data-i18n="options_about_heading">درباره</h2>
-      <p class="hint">
-        <b>AI Meet</b> - <span data-i18n="options_about_text">ضبط، رونوشت‌برداری و خلاصه‌سازی هوشمند جلسات Google Meet با پشتیبانی کامل فارسی.</span><br>
-        <a href="https://mhkarami97.ir" target="_blank" rel="noopener">mhkarami97.ir</a><br>
-      </p>
-    </section>
+    <div class="options-tab-panel" data-tab-panel="general">
+      <section class="section">
+        <h2 data-i18n="options_language_heading">زبان افزونه</h2>
+        <p class="hint" data-i18n="options_language_hint">زبان تمام صفحات این افزونه (تنظیمات و پنل کناری) را تغییر می‌دهد؛ مستقل از زبان مرورگر.</p>
+        <div class="row">
+          <select id="uiLanguageSelect">
+            <option value="fa" data-i18n="options_language_fa">فارسی</option>
+            <option value="en" data-i18n="options_language_en">English</option>
+          </select>
+        </div>
+      </section>
 
-    <button class="btn btn-primary" id="saveBtn" data-i18n="options_save">ذخیره تنظیمات</button>
-    <span id="saveStatus"></span>
+      <section class="section">
+        <h2 data-i18n="options_theme_heading">پوسته</h2>
+        <div class="row">
+          <label><input type="radio" name="theme" value="dark"> <span data-i18n="options_theme_dark">تیره</span></label>
+          <label><input type="radio" name="theme" value="light"> <span data-i18n="options_theme_light">روشن</span></label>
+        </div>
+      </section>
+
+      <section class="section about-section">
+        <h2 data-i18n="options_about_heading">درباره</h2>
+        <p class="hint">
+          <b>AI Meet</b> - <span data-i18n="options_about_text">ضبط، رونوشت‌برداری و خلاصه‌سازی هوشمند جلسات Google Meet با پشتیبانی کامل فارسی.</span><br>
+          <a href="https://mhkarami97.ir" target="_blank" rel="noopener">mhkarami97.ir</a><br>
+        </p>
+      </section>
+    </div>
+
+    <div class="save-bar">
+      <button class="btn btn-primary" id="saveBtn" data-i18n="options_save">ذخیره تنظیمات</button>
+      <span id="saveStatus"></span>
+    </div>
   </div>
   <script type="module" src="options.js"></script>
 </body>

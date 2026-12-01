@@ -162,6 +162,7 @@ async function onSyncMeeting({ meetingId }) {
   const client = SyncProviderFactory.create(settings.sync);
   const markdown = new MeetingReportMarkdownBuilder(meeting, {
     includeFullTranscript: settings.includeFullTranscript,
+    reportSections: settings.reportSections,
   }).build();
   await client.syncMeeting(meeting, markdown);
   meeting.syncedToGithub = true;

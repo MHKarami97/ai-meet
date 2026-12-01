@@ -5,7 +5,7 @@ import { settingsStore } from './settings-store.js';
 
 /** Strips ```json fences and stray prose so both API responses and pasted chat answers parse the same way. */
 function extractJson(rawText) {
-  const cleaned = rawText
+  const cleaned = String(rawText || '')
     .trim()
     .replace(/^```json/i, '')
     .replace(/^```/, '')
@@ -14,7 +14,16 @@ function extractJson(rawText) {
   const firstBrace = cleaned.indexOf('{');
   const lastBrace = cleaned.lastIndexOf('}');
   const jsonSlice = firstBrace >= 0 && lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned;
-  return JSON.parse(jsonSlice);
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonSlice);
+  } catch {
+    throw new Error('INVALID_AI_JSON');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('INVALID_AI_JSON');
+  }
+  return parsed;
 }
 
 async function resolveTemplate(templateId, settings) {
@@ -46,7 +55,7 @@ export class MeetingSummarizer {
 
     const template = await resolveTemplate(templateId || settings.defaultTemplateId, settings);
     const provider = ProviderFactory.create(providerProfile);
-    const prompt = buildPrompt(template, meeting.plainTranscript);
+    const prompt = buildPrompt(template, meeting.plainTranscript, settings.reportSections);
     const rawText = await provider.complete(prompt);
     const parsed = extractJson(rawText);
 
@@ -61,7 +70,7 @@ export class MeetingSummarizer {
   async buildManualPrompt(meeting, templateId) {
     const settings = await settingsStore.getAll();
     const template = await resolveTemplate(templateId || settings.defaultTemplateId, settings);
-    const prompt = buildPrompt(template, meeting.plainTranscript);
+    const prompt = buildPrompt(template, meeting.plainTranscript, settings.reportSections);
     return { template, prompt };
   }
 

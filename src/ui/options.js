@@ -1,9 +1,27 @@
 import "./theme.js";
 import { applyUiLanguage } from "./ui-language.js";
 import { i18n } from "../i18n/i18n.js";
-import { settingsStore } from "../background/settings-store.js";
+import { settingsStore, DEFAULT_REPORT_SECTIONS } from "../background/settings-store.js";
 import { PROMPT_TEMPLATES } from "../ai/prompt-templates.js";
 import { PROVIDER_TYPES } from "../ai/providers.js";
+
+const REPORT_SECTION_ITEMS = [
+  { key: "executiveSummary", i18nKey: "sidepanel_executive_summary_heading" },
+  { key: "sections", i18nKey: "options_section_thematic_sections" },
+  { key: "keyDecisions", i18nKey: "sidepanel_key_decisions_heading" },
+  { key: "actionItems", i18nKey: "sidepanel_tab_actions" },
+  { key: "openQuestions", i18nKey: "sidepanel_open_questions_heading" },
+  { key: "risks", i18nKey: "sidepanel_risks_heading" },
+  { key: "effectivenessScore", i18nKey: "sidepanel_effectiveness_heading" },
+  { key: "keyTopics", i18nKey: "sidepanel_key_topics_heading" },
+  { key: "sentimentBySpeaker", i18nKey: "sidepanel_sentiment_heading" },
+  { key: "tensionMoments", i18nKey: "sidepanel_tension_heading" },
+  { key: "namedEntities", i18nKey: "sidepanel_ner_heading" },
+  { key: "glossary", i18nKey: "sidepanel_glossary_heading" },
+  { key: "conversationPatterns", i18nKey: "sidepanel_patterns_heading" },
+  { key: "agreementsDisagreements", i18nKey: "options_section_agreements_disagreements" },
+  { key: "suggestedAgenda", i18nKey: "sidepanel_agenda_heading" },
+];
 
 function providerTypeLabel(type) {
   var key = {
@@ -42,18 +60,34 @@ class OptionsApp {
     this.settings = await settingsStore.getAll();
     await applyUiLanguage(() => this.rerenderAll());
 
+    this.initTabs();
     this.renderTheme();
     this.renderUiLanguage();
     this.renderProviders();
     this.renderTemplateSelect();
     this.renderCustomTemplates();
     this.renderLanguage();
+    this.renderReportSections();
     this.renderExportSettings();
     this.renderSync();
 
     document.getElementById("addProviderBtn").addEventListener("click", () => this.addProvider());
     document.getElementById("addTemplateBtn").addEventListener("click", () => this.addCustomTemplate());
+    document.getElementById("selectAllSectionsBtn").addEventListener("click", () => this.setAllReportSections(true));
+    document.getElementById("deselectAllSectionsBtn").addEventListener("click", () => this.setAllReportSections(false));
     document.getElementById("saveBtn").addEventListener("click", () => this.save());
+  }
+
+  initTabs() {
+    var tabs = document.querySelectorAll(".options-tab");
+    var panels = document.querySelectorAll(".options-tab-panel");
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        var target = tab.dataset.tab;
+        tabs.forEach((t) => t.classList.toggle("active", t.dataset.tab === target));
+        panels.forEach((p) => p.classList.toggle("active", p.dataset.tabPanel === target));
+      });
+    });
   }
 
   /** Re-renders every dynamic, JS-built piece of text after a live language change. */
@@ -61,6 +95,7 @@ class OptionsApp {
     this.renderProviders();
     this.renderTemplateSelect();
     this.renderCustomTemplates();
+    this.renderReportSections();
     this.renderSync();
   }
 
@@ -90,6 +125,36 @@ class OptionsApp {
       i18n.translateDom(document);
       this.rerenderAll();
     });
+  }
+
+  renderReportSections() {
+    var root = document.getElementById("reportSectionsList");
+    if (!root) return;
+    if (!this.settings.reportSections) {
+      this.settings.reportSections = Object.assign({}, DEFAULT_REPORT_SECTIONS);
+    }
+    root.innerHTML = "";
+    REPORT_SECTION_ITEMS.forEach((item) => {
+      var label = document.createElement("label");
+      label.className = "section-toggle";
+      var checked = this.settings.reportSections[item.key] !== false;
+      label.innerHTML = `<input type="checkbox" data-section-key="${item.key}" ${checked ? "checked" : ""}><span>${this.esc(i18n.t(item.i18nKey))}</span>`;
+      var checkbox = label.querySelector("input");
+      checkbox.addEventListener("change", () => {
+        this.settings.reportSections[item.key] = checkbox.checked;
+      });
+      root.appendChild(label);
+    });
+  }
+
+  setAllReportSections(enabled) {
+    if (!this.settings.reportSections) {
+      this.settings.reportSections = Object.assign({}, DEFAULT_REPORT_SECTIONS);
+    }
+    REPORT_SECTION_ITEMS.forEach((item) => {
+      this.settings.reportSections[item.key] = enabled;
+    });
+    this.renderReportSections();
   }
 
   renderExportSettings() {

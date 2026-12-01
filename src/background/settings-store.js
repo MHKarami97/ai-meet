@@ -3,6 +3,24 @@ import { encryptJson, decryptJson } from './crypto-helper.js';
 var LOCAL_STORAGE_KEY = 'settings';
 var SECRETS_STORAGE_KEY = 'settingsSecretsEncrypted';
 
+export var DEFAULT_REPORT_SECTIONS = Object.freeze({
+  executiveSummary: true,
+  sections: true,
+  keyDecisions: true,
+  actionItems: true,
+  openQuestions: true,
+  risks: true,
+  effectivenessScore: true,
+  keyTopics: true,
+  sentimentBySpeaker: true,
+  tensionMoments: true,
+  namedEntities: true,
+  glossary: true,
+  conversationPatterns: true,
+  agreementsDisagreements: true,
+  suggestedAgenda: true,
+});
+
 var DEFAULTS = Object.freeze({
   theme: 'dark',
   uiLanguage: 'fa', // 'fa' | 'en' — in-app UI language, user-switchable from Options
@@ -21,6 +39,7 @@ var DEFAULTS = Object.freeze({
   defaultLanguage: 'fa',
   includeFullTranscript: false,
   hideCaptionsUi: false,
+  reportSections: DEFAULT_REPORT_SECTIONS,
   sync: {
     enabled: false,
     provider: 'github', // github | gitlab | azure-devops
@@ -159,6 +178,9 @@ function wrap(key, value) {
 function deepMerge(base, patch) {
   var result = Object.assign({}, base, patch);
   if (patch && patch.sync) result.sync = Object.assign({}, base.sync, patch.sync);
+  if (patch && patch.reportSections) {
+    result.reportSections = Object.assign({}, base.reportSections, patch.reportSections);
+  }
   if (patch && patch.providers) result.providers = patch.providers;
   return result;
 }
