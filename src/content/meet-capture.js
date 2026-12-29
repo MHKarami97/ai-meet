@@ -20,8 +20,6 @@ var PAUSE_BUTTON_TEXT = {
 
 const CONTINUATION_GAP_MS = 7000;
 
-const CAPTIONS_BOX_CLASS = "ai-meet-captions-hidden";
-
 const BADGE_TEXT = {
   fa: {
     stopped: "AI Meet (برای شروع ضبط کلیک کنید)",
@@ -65,61 +63,8 @@ function findSpeakerForLine(container, lineEl) {
   return nameEl?.textContent?.trim() || null;
 }
 
-function hasLayout(el) {
-  if (!el || typeof el.getClientRects !== "function") return false;
-  const rect = el.getBoundingClientRect();
-  return el.getClientRects().length > 0 && rect.width > 1 && rect.height > 1;
-}
-
-/* Precise "captions are on screen" signals. The selectors used to READ captions
- * cannot be used for this: the new "Captions and translation" popup also carries
- * a caption label, so counting it as a visible caption panel made the extension
- * believe captions were already on and skip the panel action that turns them on. */
-const CAPTION_VISIBLE_SELECTORS = [
-  '[jscontroller="KPn5nb"]',
-  '[jsname="tgaKEf"]',
-  'div[role="region"][aria-label="Captions"]',
-  "div.a4cQT",
-];
-
 function isCaptionsPanelVisible() {
-  return CAPTION_VISIBLE_SELECTORS.some((selector) =>
-    queryAllDeep(selector).some(
-      (el) => hasLayout(el) && !isInsideCaptionsPopup(el),
-    ),
-  );
-}
-
-/* Meet renders some panels inside a shadow root, which document.querySelectorAll
- * cannot reach, so control lookups walk the open shadow roots too. The host list
- * is cached because finding it means walking the whole DOM while the lookups run
- * in short polling loops. */
-let shadowRootsCache = { at: 0, roots: [] };
-
-function getSearchRoots() {
-  if (Date.now() - shadowRootsCache.at < 1000) return shadowRootsCache.roots;
-  const roots = [];
-  document.querySelectorAll("*").forEach((el) => {
-    if (el.shadowRoot) roots.push(el.shadowRoot);
-  });
-  shadowRootsCache = { at: Date.now(), roots: roots };
-  return roots;
-}
-
-function queryAllDeep(selector) {
-  const found = Array.from(document.querySelectorAll(selector));
-  getSearchRoots().forEach((root) => {
-    found.push(...root.querySelectorAll(selector));
-  });
-  return found;
-}
-
-/** "div[role=button] \"Turn on captions\"" - for the diagnostic logs. */
-function describeControl(el) {
-  if (!el) return "?";
-  const role = el.getAttribute("role");
-  const label = (el.getAttribute("aria-label") || el.textContent || "").trim();
-  return `${el.tagName.toLowerCase()}${role ? `[role=${role}]` : ""} "${label.slice(0, 40)}"`;
+  return CAPTION_CONTAINER_SELECTORS.some((sel) => document.querySelector(sel));
 }
 
 function findButtonByLabelKeywords(keywords) {
@@ -130,231 +75,46 @@ function findButtonByLabelKeywords(keywords) {
   });
 }
 
-/* Two Meet UI variants exist side by side: the old toggle is labelled with the
- * action it performs, the new one is a single "Captions and translation"
- * button carrying the caption state in aria-pressed. Both must keep working. */
-const CAPTION_TOGGLE_LABELS = [
-  "captions",
-  "turn on captions",
-  "turn off captions",
-  "زیرنویس",
-  "فعال کردن زیرنویس",
-  "خاموش کردن زیرنویس",
-];
-const CAPTION_TOGGLE_NEW_LABEL = "captions and translation";
-const CAPTION_TOGGLE_EXCLUDED_LABELS = [
-  "jump",
-  "most recent",
-  "settings",
-  "language",
-  "option",
-  "history",
-];
-const CAPTIONS_BOX_CONTAINER_SELECTOR =
-  '[jscontroller="KPn5nb"], [aria-label="Captions"], [data-priority="999"]';
-const CAPTIONS_POPUP_SELECTOR =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
-
-/* The new captions button opens a panel whose own "Turn on captions" button
- * carries a label the old toolbar toggle used to have, so a button inside a
- * popup must never win over the toolbar toggle. */
-function isInsideCaptionsPopup(el) {
-  return !!el.closest(CAPTIONS_POPUP_SELECTOR);
-}
-
 function findCaptionToggleButton() {
-  const buttons = queryAllDeep("button[aria-label]");
-  const labelOf = (btn) => (btn.getAttribute("aria-label") || "").toLowerCase();
-  const pick = (predicate) =>
-    buttons.find((b) => !isInsideCaptionsPopup(b) && predicate(b)) ||
-    buttons.find(predicate) ||
-    null;
+  const buttons = Array.from(document.querySelectorAll("button[aria-label]"));
 
-  const exactMatch = pick((b) => CAPTION_TOGGLE_LABELS.includes(labelOf(b)));
+  const exactMatch = buttons.find((b) => {
+    const label = b.getAttribute("aria-label").toLowerCase();
+    return (
+      label === "captions" ||
+      label === "turn on captions" ||
+      label === "turn off captions" ||
+      label === "زیرنویس" ||
+      label === "فعال کردن زیرنویس" ||
+      label === "خاموش کردن زیرنویس"
+    );
+  });
+
   if (exactMatch) return exactMatch;
 
-  const toolbarMatch = pick((b) => labelOf(b).includes(CAPTION_TOGGLE_NEW_LABEL));
-  if (toolbarMatch) return toolbarMatch;
-
-  // Last resort: a caption-labelled button that is not one of the controls
-  // inside the captions box ("Jump to most recent captions", "Open caption
-  // settings", ...), which do not toggle captions at all.
-  return pick((b) => {
-    const label = labelOf(b);
-    if (!label.includes("caption") && !label.includes("زیرنویس")) return false;
-    if (CAPTION_TOGGLE_EXCLUDED_LABELS.some((bad) => label.includes(bad))) return false;
-    return !b.closest(CAPTIONS_BOX_CONTAINER_SELECTOR);
+  return buttons.find((b) => {
+    const label = b.getAttribute("aria-label").toLowerCase();
+    return (
+      label.includes("caption") &&
+      !label.includes("settings") &&
+      !label.includes("language") &&
+      !label.includes("option")
+    );
   });
 }
 
-/** Caption on/off state as exposed by the toggle button itself: the old button
- * is labelled with the action it performs, the new one carries aria-pressed. */
-function getCaptionState(btn) {
-  if (!btn) return "unknown";
-  const label = (btn.getAttribute("aria-label") || "").toLowerCase();
-  if (label.includes("turn off") || label.includes("خاموش کردن")) return "on";
-  if (label.includes("turn on") || label.includes("فعال کردن")) return "off";
-  const pressed = btn.getAttribute("aria-pressed");
-  if (pressed === "true") return "on";
-  if (pressed === "false") return "off";
-  return "unknown";
-}
-
-const CAPTIONS_TURN_ON_LABELS = [
-  "turn on captions",
-  "فعال کردن زیرنویس",
-  "روشن کردن زیرنویس",
-];
-const CAPTIONS_TURN_OFF_LABELS = [
-  "turn off captions",
-  "خاموش کردن زیرنویس",
-  "غیرفعال کردن زیرنویس",
-];
-const CAPTIONS_ACTION_SELECTOR =
-  'button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="switch"]';
-
-/** In the current UI the toolbar button only opens a small panel whose real
- * actions are "Turn on captions" / "Translate speech", so the toggle has to be
- * driven in two steps. The action is not always a real button and its
- * accessible name may come from the visible text, so both are matched. */
-function findCaptionsPanelAction(labels, excludeEl) {
-  const isExcluded = (el) =>
-    el === excludeEl ||
-    (excludeEl && (el.contains(excludeEl) || excludeEl.contains(el)));
-  const labelOf = (el) =>
-    ((el.getAttribute("aria-label") || "") + " " + (el.textContent || "")).toLowerCase();
-  const matches = (el) => labels.some((label) => labelOf(el).includes(label));
-
-  const control = queryAllDeep(CAPTIONS_ACTION_SELECTOR).find(
-    (el) => !isExcluded(el) && matches(el),
-  );
-  if (control) return control;
-
-  // Some variants render the action as a plain container with a click handler:
-  // take the first leaf element carrying the label and prefer a real control
-  // around it. Only leaf elements are inspected because building the text of
-  // every container in the Meet DOM would be far too expensive.
-  const leaves = queryAllDeep("span, div");
-  for (const el of leaves) {
-    if (el.children.length || isExcluded(el) || !matches(el)) continue;
-    return el.closest(CAPTIONS_ACTION_SELECTOR) || el;
-  }
-  return null;
-}
-
-/** Meet opens some of its popovers on pointerdown, which a plain click() never
- * produces, so a press is synthesised in the order a real mouse uses. */
-function dispatchMouse(el, type, buttons) {
-  const rect = el.getBoundingClientRect();
-  const common = {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    view: window,
-    button: 0,
-    buttons: buttons,
-    clientX: rect.left + rect.width / 2,
-    clientY: rect.top + rect.height / 2,
-  };
-  el.dispatchEvent(
-    window.PointerEvent && type.indexOf("pointer") === 0
-      ? new PointerEvent(type, {
-          ...common,
-          pointerId: 1,
-          isPrimary: true,
-          pointerType: "mouse",
-        })
-      : new MouseEvent(type, common),
-  );
-}
-
-/** Presses a control like a mouse would and only sends the click when the press
- * alone had no effect, so a control that reacts to pointerdown is never
- * activated twice. `reacted` reports whether the press already did its job. */
-async function pressControl(el, reacted) {
-  dispatchMouse(el, "pointerdown", 1);
-  dispatchMouse(el, "mousedown", 1);
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  const enough = reacted();
-  dispatchMouse(el, "pointerup", 0);
-  dispatchMouse(el, "mouseup", 0);
-  if (enough) return true;
-  el.click();
-  return false;
-}
-
-async function enableCaptions() {
+function enableCaptions() {
   if (isCaptionsPanelVisible()) return true;
-
   const btn = findCaptionToggleButton();
   if (!btn) return false;
-
-  console.log(
-    `[AI Meet] turning captions on through ${describeControl(btn)} (state: ${getCaptionState(btn)})`,
-  );
-
-  await pressControl(
-    btn,
-    () =>
-      isCaptionsPanelVisible() ||
-      !!findCaptionsPanelAction(CAPTIONS_TURN_ON_LABELS, btn),
-  );
-  if (await waitFor(isCaptionsPanelVisible, 900, 150)) return true;
-
-  const action = await waitFor(
-    () => findCaptionsPanelAction(CAPTIONS_TURN_ON_LABELS, btn),
-    3000,
-    200,
-  );
-  if (action) {
-    console.log(
-      `[AI Meet] clicking the captions panel action ${describeControl(action)}`,
-    );
-    await pressControl(action, isCaptionsPanelVisible);
-    if (await waitFor(isCaptionsPanelVisible, 3000, 150)) return true;
-  }
-
-  console.warn(
-    `[AI Meet] captions did not turn on after ${describeControl(btn)}` +
-      (action ? " and its panel action" : " and no panel action was found"),
-    "caption-like controls on screen:",
-    queryAllDeep('button, [role="button"], div, span')
-      .filter((el) =>
-        /caption|زیرنویس|translat|ترجمه/i.test(
-          (el.getAttribute("aria-label") || "") +
-            " " +
-            (el.children.length ? "" : el.textContent || ""),
-        ),
-      )
-      .map((el) => {
-        const text =
-          el.getAttribute("aria-label") ||
-          (el.textContent || "").trim().slice(0, 40);
-        const role = el.getAttribute("role");
-        return `${el.tagName.toLowerCase()}${role ? `[role=${role}]` : ""}: ${text}`;
-      })
-      .slice(0, 25),
-  );
-  return false;
+  btn.click();
+  return true;
 }
 
-async function disableCaptions() {
+function disableCaptions() {
   if (!isCaptionsPanelVisible()) return;
-
   const btn = findCaptionToggleButton();
-  if (!btn) return;
-
-  await pressControl(btn, () => !isCaptionsPanelVisible());
-  if (await waitFor(() => !isCaptionsPanelVisible(), 1200, 150)) return;
-
-  const action = await waitFor(
-    () => findCaptionsPanelAction(CAPTIONS_TURN_OFF_LABELS, btn),
-    1500,
-    150,
-  );
-  if (!action) return;
-  await pressControl(action, () => !isCaptionsPanelVisible());
-  await waitFor(() => !isCaptionsPanelVisible(), 1500, 150);
+  if (btn) btn.click();
 }
 
 var LANGUAGE_TRIGGER_KEYWORDS = [
@@ -490,8 +250,8 @@ class MeetCaptionCapture {
     this.badgeEl = null;
     this.isRecording = false;
     this.hideCaptionsUi = false;
-    this.hiddenCaptionEls = new Set();
-    this.lastHideApplyAt = 0;
+    this.hiddenCaptionContainer = null;
+    this.hiddenCaptionOriginalDisplay = "";
     this.uiLanguage = "fa";
     this.isPaused = false;
     this.resumeBaseline = "";
@@ -505,11 +265,8 @@ class MeetCaptionCapture {
 
   async init() {
     this.uiLanguage = await this.getUiLanguage();
-    this.watchSettingsChanges();
+    this.watchUiLanguageChanges();
     this.renderBadge();
-    // Proves to the service worker that this tab is on Meet, so it can enable
-    // the side panel even when it cannot read the tab URL.
-    this.sendMessage("sidepanel:sync").catch(() => {});
   }
 
   /** Reads settings.uiLanguage directly — no ES import (see file header). */
@@ -519,8 +276,8 @@ class MeetCaptionCapture {
     return BADGE_TEXT[lang] ? lang : "fa";
   }
 
-  /** Keeps the floating badge's language and the captions-hiding setting in sync if they are changed from the options page while this Meet tab stays open. */
-  watchSettingsChanges() {
+  /** Keeps the floating badge's language in sync if changed from the options page while this Meet tab stays open. */
+  watchUiLanguageChanges() {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes.settings) return;
       const newLang = changes.settings.newValue?.uiLanguage;
@@ -528,11 +285,6 @@ class MeetCaptionCapture {
       if (newLang && newLang !== oldLang && BADGE_TEXT[newLang]) {
         this.uiLanguage = newLang;
         this.updateBadge();
-      }
-      const hideCaptions = changes.settings.newValue?.hideCaptionsUi === true;
-      if (hideCaptions !== this.hideCaptionsUi) {
-        this.hideCaptionsUi = hideCaptions;
-        this.refreshCaptionsVisibility(findCaptionContainer());
       }
     });
   }
@@ -558,7 +310,7 @@ class MeetCaptionCapture {
     this.updateBadge();
 
     this.rememberMainLayout();
-    await enableCaptions();
+    enableCaptions();
     if (settings.languageMode === "manual") {
       await new CaptionLanguageSelector(settings.defaultLanguage).select();
     }
@@ -578,7 +330,7 @@ class MeetCaptionCapture {
     this.currentSegmentId = null;
     this.updateBadge();
     this.restoreCaptionsUiVisibility();
-    await disableCaptions();
+    disableCaptions();
     if (this.meetingId) {
       try {
         await this.sendMessage("meeting:end", { meetingId: this.meetingId });
@@ -648,13 +400,7 @@ class MeetCaptionCapture {
     this.syncScheduled = true;
     requestAnimationFrame(() => {
       this.syncScheduled = false;
-      if (!this.isRecording) return;
-      this.syncObserver();
-      // Re-hide after node replacement; syncObserver only re-applies when the
-      // container element itself changed.
-      if (this.shouldHideCaptions()) {
-        this.ensureCaptionsHidden(findCaptionContainer());
-      }
+      if (this.isRecording) this.syncObserver();
     });
   }
 
@@ -714,97 +460,59 @@ class MeetCaptionCapture {
   }
 
   applyCaptionsUiVisibility(container) {
-    const targets = this.collectCaptionHideTargets(container);
+    const box = this.findCaptionBox() || container;
 
-    this.hiddenCaptionEls.forEach((el) => {
-      if (!targets.has(el)) {
-        el.classList.remove(CAPTIONS_BOX_CLASS);
-        this.hiddenCaptionEls.delete(el);
-      }
-    });
+    if (box && box !== this.hiddenCaptionContainer) {
+      this.restoreCaptionBox();
+      this.hiddenCaptionContainer = box;
 
-    targets.forEach((el) => {
-      el.classList.add(CAPTIONS_BOX_CLASS);
-      this.hiddenCaptionEls.add(el);
-    });
+      this.hiddenCaptionOriginalDisplay = box.style.display || "";
+      this.hiddenCaptionOriginalPosition = box.style.position || "";
+      this.hiddenCaptionOriginalZIndex = box.style.zIndex || "";
+      this.hiddenCaptionOriginalOpacity = box.style.opacity || "";
+      this.hiddenCaptionOriginalPointerEvents = box.style.pointerEvents || "";
+
+      box.style.opacity = "0";
+      box.style.pointerEvents = "none";
+      box.style.position = "fixed";
+      box.style.zIndex = "-1";
+      box.style.top = "0";
+      box.style.left = "0";
+      box.style.width = "1px";
+      box.style.height = "1px";
+      box.style.overflow = "hidden";
+    }
 
     this.lockMainLayout();
   }
 
   restoreCaptionsUiVisibility() {
-    this.hiddenCaptionEls.forEach((el) =>
-      el.classList.remove(CAPTIONS_BOX_CLASS),
-    );
-    this.hiddenCaptionEls.clear();
+    this.restoreCaptionBox();
     this.unlockMainLayout();
   }
 
-  /**
-   * Throttled re-apply. Google re-renders the caption DOM on almost every
-   * word, so hiding has to survive node replacement; running the full scan on
-   * every mutation would force layout far too often.
-   */
-  ensureCaptionsHidden(container) {
-    const now = Date.now();
-    if (now - this.lastHideApplyAt < 400) return;
-    this.lastHideApplyAt = now;
-    this.applyCaptionsUiVisibility(container);
-  }
+  restoreCaptionBox() {
+    if (!this.hiddenCaptionContainer) return;
+    const box = this.hiddenCaptionContainer;
 
-  /**
-   * Google Meet renders the captions UI inside a fixed overlay
-   * (`div[data-side="3"][data-priority="999"]`, style `bottom: 80px`) that holds
-   * the dark surface (`.a4cQT`) and the text region
-   * (`div[role="region"][aria-label="Captions"]`, `jscontroller="KPn5nb"`).
-   * Hiding the overlay frees the space; the text stays in the DOM, so reading
-   * captions keeps working.
-   */
-  collectCaptionHideTargets(container) {
-    const targets = new Set();
-    const add = (el) => {
-      if (el && el !== document.body && el !== document.documentElement) {
-        targets.add(el);
-      }
-    };
+    box.style.opacity = this.hiddenCaptionOriginalOpacity || "";
+    box.style.pointerEvents = this.hiddenCaptionOriginalPointerEvents || "";
+    box.style.position = this.hiddenCaptionOriginalPosition || "";
+    box.style.zIndex = this.hiddenCaptionOriginalZIndex || "";
+    box.style.top = "";
+    box.style.left = "";
+    box.style.width = "";
+    box.style.height = "";
+    box.style.overflow = "";
+    box.style.display = this.hiddenCaptionOriginalDisplay || "";
 
-    add(this.findCaptionBox());
-    document.querySelectorAll(".a4cQT").forEach(add);
-    CAPTION_CONTAINER_SELECTORS.forEach((selector) => {
-      document.querySelectorAll(selector).forEach(add);
-    });
-    add(container);
-
-    return targets;
+    this.hiddenCaptionContainer = null;
   }
 
   rememberMainLayout() {
     const main = this.findMainBox();
-    this.mainOriginalInset = main
-      ? this.insetWithoutCaptions(main.style.inset)
-      : null;
-  }
-
-  /**
-   * The inset `main` should keep while the captions overlay is hidden. When the
-   * overlay is absent Meet already reserves no room for it, so its own value is
-   * kept. Otherwise the bottom component drops to the overlay's own bottom
-   * offset — the space the bottom bar keeps for itself.
-   * `inset` is the CSS shorthand: 1 value = all, 2 = block/inline, 3 = top/inline/bottom.
-   */
-  insetWithoutCaptions(inset) {
-    if (!inset) return null;
-    const box = this.findCaptionBox();
-    if (!box) return inset;
-
-    const barSpace = parseFloat(box.style.bottom);
-    const parts = inset.trim().split(/\s+/);
-    const bottomIndex = parts.length >= 3 ? 2 : 0;
-    if (!Number.isFinite(barSpace) || !Number.isFinite(parseFloat(parts[bottomIndex]))) {
-      return null;
-    }
-
-    parts[bottomIndex] = `${Math.round(barSpace)}px`;
-    return parts.join(" ");
+    this.mainOriginalInset =
+      main && !isCaptionsPanelVisible() ? main.style.inset : null;
   }
 
   lockMainLayout() {
@@ -847,9 +555,7 @@ class MeetCaptionCapture {
   }
 
   onCaptionsMutated(container) {
-    if (!this.isRecording) return;
-    if (this.shouldHideCaptions()) this.ensureCaptionsHidden(container);
-    if (this.isPaused) return;
+    if (!this.isRecording || this.isPaused) return;
     const lines = Array.from(container.querySelectorAll("div, span")).filter(
       isRealCaptionLine,
     );

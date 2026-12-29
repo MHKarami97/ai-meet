@@ -95,14 +95,3 @@
   background: #f59e0b;
   animation: none;
 }
-
-/*
- * Hides the Google Meet captions box while recording. Uses a class plus
- * !important so Google's frequent re-renders (which overwrite inline styles)
- * cannot bring the box back. opacity:0 cannot be overridden by descendants.
- */
-.ai-meet-captions-hidden {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
