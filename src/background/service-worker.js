@@ -99,13 +99,6 @@ async function handleMessage(message, sender) {
       // still alive, and that gesture does not survive an await.
       if (sender?.tab?.id) chrome.sidePanel.open({ tabId: sender.tab.id });
       return { ok: true };
-    case "sidepanel:sync":
-      // The content script only runs on Meet, so it proves the tab is there
-      // even when Chrome hides the tab URL from the service worker.
-      if (sender?.tab?.id != null) {
-        configureSidePanelForTab(sender.tab.id, MEET_URL_PREFIX);
-      }
-      return { ok: true };
     case "meeting:start":
       return onMeetingStart(message.payload);
     case "meeting:segment":
