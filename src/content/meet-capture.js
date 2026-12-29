@@ -20,6 +20,8 @@ var PAUSE_BUTTON_TEXT = {
 
 const CONTINUATION_GAP_MS = 7000;
 
+const CAPTIONS_BOX_CLASS = "ai-meet-captions-hidden";
+
 const BADGE_TEXT = {
   fa: {
     stopped: "AI Meet (برای شروع ضبط کلیک کنید)",
@@ -250,8 +252,8 @@ class MeetCaptionCapture {
     this.badgeEl = null;
     this.isRecording = false;
     this.hideCaptionsUi = false;
-    this.hiddenCaptionContainer = null;
-    this.hiddenCaptionOriginalDisplay = "";
+    this.hiddenCaptionEls = new Set();
+    this.lastHideApplyAt = 0;
     this.uiLanguage = "fa";
     this.isPaused = false;
     this.resumeBaseline = "";
@@ -265,8 +267,11 @@ class MeetCaptionCapture {
 
   async init() {
     this.uiLanguage = await this.getUiLanguage();
-    this.watchUiLanguageChanges();
+    this.watchSettingsChanges();
     this.renderBadge();
+    // Proves to the service worker that this tab is on Meet, so it can enable
+    // the side panel even when it cannot read the tab URL.
+    this.sendMessage("sidepanel:sync").catch(() => {});
   }
 
   /** Reads settings.uiLanguage directly — no ES import (see file header). */
@@ -276,8 +281,8 @@ class MeetCaptionCapture {
     return BADGE_TEXT[lang] ? lang : "fa";
   }
 
-  /** Keeps the floating badge's language in sync if changed from the options page while this Meet tab stays open. */
-  watchUiLanguageChanges() {
+  /** Keeps the floating badge's language and the captions-hiding setting in sync if they are changed from the options page while this Meet tab stays open. */
+  watchSettingsChanges() {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes.settings) return;
       const newLang = changes.settings.newValue?.uiLanguage;
@@ -285,6 +290,11 @@ class MeetCaptionCapture {
       if (newLang && newLang !== oldLang && BADGE_TEXT[newLang]) {
         this.uiLanguage = newLang;
         this.updateBadge();
+      }
+      const hideCaptions = changes.settings.newValue?.hideCaptionsUi === true;
+      if (hideCaptions !== this.hideCaptionsUi) {
+        this.hideCaptionsUi = hideCaptions;
+        this.refreshCaptionsVisibility(findCaptionContainer());
       }
     });
   }
@@ -400,7 +410,13 @@ class MeetCaptionCapture {
     this.syncScheduled = true;
     requestAnimationFrame(() => {
       this.syncScheduled = false;
-      if (this.isRecording) this.syncObserver();
+      if (!this.isRecording) return;
+      this.syncObserver();
+      // Re-hide after node replacement; syncObserver only re-applies when the
+      // container element itself changed.
+      if (this.shouldHideCaptions()) {
+        this.ensureCaptionsHidden(findCaptionContainer());
+      }
     });
   }
 
@@ -460,59 +476,97 @@ class MeetCaptionCapture {
   }
 
   applyCaptionsUiVisibility(container) {
-    const box = this.findCaptionBox() || container;
+    const targets = this.collectCaptionHideTargets(container);
 
-    if (box && box !== this.hiddenCaptionContainer) {
-      this.restoreCaptionBox();
-      this.hiddenCaptionContainer = box;
+    this.hiddenCaptionEls.forEach((el) => {
+      if (!targets.has(el)) {
+        el.classList.remove(CAPTIONS_BOX_CLASS);
+        this.hiddenCaptionEls.delete(el);
+      }
+    });
 
-      this.hiddenCaptionOriginalDisplay = box.style.display || "";
-      this.hiddenCaptionOriginalPosition = box.style.position || "";
-      this.hiddenCaptionOriginalZIndex = box.style.zIndex || "";
-      this.hiddenCaptionOriginalOpacity = box.style.opacity || "";
-      this.hiddenCaptionOriginalPointerEvents = box.style.pointerEvents || "";
-
-      box.style.opacity = "0";
-      box.style.pointerEvents = "none";
-      box.style.position = "fixed";
-      box.style.zIndex = "-1";
-      box.style.top = "0";
-      box.style.left = "0";
-      box.style.width = "1px";
-      box.style.height = "1px";
-      box.style.overflow = "hidden";
-    }
+    targets.forEach((el) => {
+      el.classList.add(CAPTIONS_BOX_CLASS);
+      this.hiddenCaptionEls.add(el);
+    });
 
     this.lockMainLayout();
   }
 
   restoreCaptionsUiVisibility() {
-    this.restoreCaptionBox();
+    this.hiddenCaptionEls.forEach((el) =>
+      el.classList.remove(CAPTIONS_BOX_CLASS),
+    );
+    this.hiddenCaptionEls.clear();
     this.unlockMainLayout();
   }
 
-  restoreCaptionBox() {
-    if (!this.hiddenCaptionContainer) return;
-    const box = this.hiddenCaptionContainer;
+  /**
+   * Throttled re-apply. Google re-renders the caption DOM on almost every
+   * word, so hiding has to survive node replacement; running the full scan on
+   * every mutation would force layout far too often.
+   */
+  ensureCaptionsHidden(container) {
+    const now = Date.now();
+    if (now - this.lastHideApplyAt < 400) return;
+    this.lastHideApplyAt = now;
+    this.applyCaptionsUiVisibility(container);
+  }
 
-    box.style.opacity = this.hiddenCaptionOriginalOpacity || "";
-    box.style.pointerEvents = this.hiddenCaptionOriginalPointerEvents || "";
-    box.style.position = this.hiddenCaptionOriginalPosition || "";
-    box.style.zIndex = this.hiddenCaptionOriginalZIndex || "";
-    box.style.top = "";
-    box.style.left = "";
-    box.style.width = "";
-    box.style.height = "";
-    box.style.overflow = "";
-    box.style.display = this.hiddenCaptionOriginalDisplay || "";
+  /**
+   * Google Meet renders the captions UI inside a fixed overlay
+   * (`div[data-side="3"][data-priority="999"]`, style `bottom: 80px`) that holds
+   * the dark surface (`.a4cQT`) and the text region
+   * (`div[role="region"][aria-label="Captions"]`, `jscontroller="KPn5nb"`).
+   * Hiding the overlay frees the space; the text stays in the DOM, so reading
+   * captions keeps working.
+   */
+  collectCaptionHideTargets(container) {
+    const targets = new Set();
+    const add = (el) => {
+      if (el && el !== document.body && el !== document.documentElement) {
+        targets.add(el);
+      }
+    };
 
-    this.hiddenCaptionContainer = null;
+    add(this.findCaptionBox());
+    document.querySelectorAll(".a4cQT").forEach(add);
+    CAPTION_CONTAINER_SELECTORS.forEach((selector) => {
+      document.querySelectorAll(selector).forEach(add);
+    });
+    add(container);
+
+    return targets;
   }
 
   rememberMainLayout() {
     const main = this.findMainBox();
-    this.mainOriginalInset =
-      main && !isCaptionsPanelVisible() ? main.style.inset : null;
+    this.mainOriginalInset = main
+      ? this.insetWithoutCaptions(main.style.inset)
+      : null;
+  }
+
+  /**
+   * The inset `main` should keep while the captions overlay is hidden. When the
+   * overlay is absent Meet already reserves no room for it, so its own value is
+   * kept. Otherwise the bottom component drops to the overlay's own bottom
+   * offset — the space the bottom bar keeps for itself.
+   * `inset` is the CSS shorthand: 1 value = all, 2 = block/inline, 3 = top/inline/bottom.
+   */
+  insetWithoutCaptions(inset) {
+    if (!inset) return null;
+    const box = this.findCaptionBox();
+    if (!box) return inset;
+
+    const barSpace = parseFloat(box.style.bottom);
+    const parts = inset.trim().split(/\s+/);
+    const bottomIndex = parts.length >= 3 ? 2 : 0;
+    if (!Number.isFinite(barSpace) || !Number.isFinite(parseFloat(parts[bottomIndex]))) {
+      return null;
+    }
+
+    parts[bottomIndex] = `${Math.round(barSpace)}px`;
+    return parts.join(" ");
   }
 
   lockMainLayout() {
@@ -555,7 +609,9 @@ class MeetCaptionCapture {
   }
 
   onCaptionsMutated(container) {
-    if (!this.isRecording || this.isPaused) return;
+    if (!this.isRecording) return;
+    if (this.shouldHideCaptions()) this.ensureCaptionsHidden(container);
+    if (this.isPaused) return;
     const lines = Array.from(container.querySelectorAll("div, span")).filter(
       isRealCaptionLine,
     );
