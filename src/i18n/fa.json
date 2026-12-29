@@ -22,6 +22,7 @@
   "options_theme_light": "روشن",
   "options_about_heading": "درباره",
   "options_about_text": "افزونه AI Meet - ضبط، رونوشت‌برداری و خلاصه‌سازی هوشمند جلسات Google Meet با پشتیبانی کامل فارسی.",
+  "options_report_issue": "گزارش مشکل",
   "options_save": "ذخیره تنظیمات",
   "options_save_status": "ذخیره شد ✓",
   "options_language_heading": "زبان افزونه",
@@ -129,6 +130,9 @@
   "sidepanel_disagreements_heading": "اختلافات",
   "sidepanel_agenda_heading": "دستور جلسه پیشنهادی بعدی",
   "sidepanel_participation_heading": "مشارکت گویندگان",
+  "sidepanel_update_available": "نسخه‌ی جدید {version} منتشر شده است.",
+  "sidepanel_update_download": "دریافت",
+  "sidepanel_update_dismiss_title": "بستن",
 
   "tone_formal": "رسمی",
   "tone_informal": "غیررسمی",

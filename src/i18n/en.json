@@ -22,6 +22,7 @@
   "options_theme_light": "Light",
   "options_about_heading": "About",
   "options_about_text": "AI Meet — records, transcribes, and intelligently summarizes Google Meet meetings with full Persian support.",
+  "options_report_issue": "Report a problem",
   "options_save": "Save settings",
   "options_save_status": "Saved ✓",
   "options_language_heading": "Extension language",
@@ -129,6 +130,9 @@
   "sidepanel_disagreements_heading": "Disagreements",
   "sidepanel_agenda_heading": "Suggested next agenda",
   "sidepanel_participation_heading": "Speaker participation",
+  "sidepanel_update_available": "A new version {version} is available.",
+  "sidepanel_update_download": "Get it",
+  "sidepanel_update_dismiss_title": "Dismiss",
 
   "tone_formal": "Formal",
   "tone_informal": "Informal",

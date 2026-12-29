@@ -32,6 +32,9 @@ function sectionTypeLabel(type) {
 
 const LIST_COLLAPSED_KEY = "ui:meetingListCollapsed";
 const GO_TOP_THRESHOLD_PX = 200;
+const UPDATE_INFO_KEY = "updateInfo";
+const UPDATE_DISMISSED_KEY = "updateInfoDismissedVersion";
+const RELEASES_URL = "https://github.com/MHKarami97/ai-meet/releases";
 
 class SidePanelApp {
   constructor() {
@@ -54,6 +57,7 @@ class SidePanelApp {
     await applyUiLanguage(() => this.onLanguageChanged());
     await this.initListCollapse();
     this.bindScrollWatcher();
+    await this.initUpdateBanner();
 
     document
       .getElementById("openOptionsBtn")
@@ -100,6 +104,7 @@ class SidePanelApp {
   /** Re-renders every dynamic, JS-built piece of text after a live language change. */
   onLanguageChanged() {
     this.renderList();
+    this.renderUpdateBanner();
     if (this.currentMeeting) this.renderDetail(this.currentMeeting);
   }
 
@@ -119,6 +124,73 @@ class SidePanelApp {
     document
       .getElementById("meetingList")
       .classList.toggle("collapsed", this.listCollapsed);
+  }
+
+  /** Loads cached update info, keeps it live, and asks the background to refresh. */
+  async initUpdateBanner() {
+    this.updateInfo = null;
+    this.dismissedVersion = null;
+
+    const stored = await chrome.storage.local.get([
+      UPDATE_INFO_KEY,
+      UPDATE_DISMISSED_KEY,
+    ]);
+    this.updateInfo = stored[UPDATE_INFO_KEY] || null;
+    this.dismissedVersion = stored[UPDATE_DISMISSED_KEY] || null;
+    this.renderUpdateBanner();
+
+    document
+      .getElementById("updateBannerClose")
+      .addEventListener("click", () => this.dismissUpdateBanner());
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      if (changes[UPDATE_INFO_KEY]) {
+        this.updateInfo = changes[UPDATE_INFO_KEY].newValue || null;
+        this.renderUpdateBanner();
+      }
+      if (changes[UPDATE_DISMISSED_KEY]) {
+        this.dismissedVersion = changes[UPDATE_DISMISSED_KEY].newValue || null;
+        this.renderUpdateBanner();
+      }
+    });
+
+    try {
+      const info = await chrome.runtime.sendMessage({ type: "update:check" });
+      if (info) {
+        this.updateInfo = info;
+        this.renderUpdateBanner();
+      }
+    } catch (e) {
+      // Background unavailable: keep whatever was cached.
+    }
+  }
+
+  renderUpdateBanner() {
+    const banner = document.getElementById("updateBanner");
+    if (!banner) return;
+    const info = this.updateInfo;
+    const show =
+      !!info &&
+      info.hasUpdate &&
+      !!info.latestVersion &&
+      info.latestVersion !== this.dismissedVersion;
+    banner.hidden = !show;
+    if (!show) return;
+    document.getElementById("updateBannerText").textContent = i18n.t(
+      "sidepanel_update_available",
+      { version: info.latestVersion },
+    );
+    document.getElementById("updateBannerLink").href =
+      info.url || RELEASES_URL;
+  }
+
+  dismissUpdateBanner() {
+    const version = this.updateInfo?.latestVersion;
+    if (!version) return;
+    this.dismissedVersion = version;
+    chrome.storage.local.set({ [UPDATE_DISMISSED_KEY]: version });
+    this.renderUpdateBanner();
   }
 
   async loadMeetings(search) {

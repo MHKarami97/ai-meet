@@ -4,6 +4,13 @@ import { meetingSummarizer } from "./summarizer.js";
 import { settingsStore } from "./settings-store.js";
 import { SyncProviderFactory } from "./sync-provider.js";
 import { MeetingReportMarkdownBuilder } from "../export/markdown-builder.js";
+import {
+  checkForUpdate,
+  getUpdateInfo,
+  initVersionCheck,
+} from "./version-check.js";
+
+initVersionCheck();
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus?.removeAll?.();
@@ -52,6 +59,10 @@ async function handleMessage(message, sender) {
       return meetingDatabase
         .deleteMeeting(message.payload.id)
         .then(() => ({ ok: true }));
+    case "update:check":
+      return checkForUpdate({ force: !!message.payload?.force });
+    case "update:get":
+      return getUpdateInfo();
     default:
       throw new Error(`Unknown message type: ${message.type}`);
   }

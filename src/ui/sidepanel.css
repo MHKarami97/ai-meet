@@ -107,6 +107,53 @@ body {
 .search-row {
   padding: 10px 16px;
 }
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: linear-gradient(
+    135deg,
+    rgba(124, 92, 255, 0.22),
+    rgba(37, 99, 235, 0.16)
+  );
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.update-banner[hidden] {
+  display: none;
+}
+.update-banner-text {
+  flex: 1;
+  color: var(--text);
+}
+.update-banner-link {
+  flex: 0 0 auto;
+  color: #fff;
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 4px 10px;
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.update-banner-link:hover {
+  background: var(--accent-2);
+}
+.update-banner-close {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 4px;
+  line-height: 1;
+}
+.update-banner-close:hover {
+  color: var(--text);
+}
 #searchInput {
   width: 100%;
   padding: 10px 12px;
