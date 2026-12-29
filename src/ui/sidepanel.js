@@ -36,6 +36,12 @@ const UPDATE_INFO_KEY = "updateInfo";
 const UPDATE_DISMISSED_KEY = "updateInfoDismissedVersion";
 const RELEASES_URL = "https://github.com/MHKarami97/ai-meet/releases";
 
+// The same page is opened full-page in a normal tab (sidepanel.html?view=library)
+// from the toolbar icon on tabs that are not Google Meet. In that mode the panel
+// only controls (list collapse, auto scroll) make no sense.
+const IS_LIBRARY_VIEW =
+  new URLSearchParams(location.search).get("view") === "library";
+
 class SidePanelApp {
   constructor() {
     this.meetings = [];
@@ -55,7 +61,8 @@ class SidePanelApp {
 
   async init() {
     await applyUiLanguage(() => this.onLanguageChanged());
-    await this.initListCollapse();
+    if (!IS_LIBRARY_VIEW) await this.initListCollapse();
+    if (IS_LIBRARY_VIEW) this.autoScrollEnabled = false;
     this.bindScrollWatcher();
     await this.initUpdateBanner();
 
@@ -495,7 +502,7 @@ class SidePanelApp {
     }
     if (autoScrollBtn)
       autoScrollBtn.style.display =
-        this.activeTab === "transcript" ? "flex" : "none";
+        !IS_LIBRARY_VIEW && this.activeTab === "transcript" ? "flex" : "none";
     if (
       this.activeTab === "transcript" &&
       !meeting.endedAt &&
@@ -809,10 +816,7 @@ class SidePanelApp {
   }
 }
 
-// The same page is opened in a normal tab (sidepanel.html?view=library) from
-// the toolbar icon on tabs that are not Google Meet, where the window is much
-// wider than the side panel and a full-page layout fits better.
-if (new URLSearchParams(location.search).get("view") === "library") {
+if (IS_LIBRARY_VIEW) {
   document.body.classList.add("library-view");
 }
 

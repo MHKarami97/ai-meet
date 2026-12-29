@@ -633,16 +633,34 @@ select option {
 }
 
 /* Full-page meeting library (sidepanel.html?view=library), opened from the
- * toolbar icon on tabs that are not Google Meet. The panel keeps its compact
- * width, this view centers the same layout in the browser window. */
+ * toolbar icon on tabs that are not Google Meet. It reuses the panel layout but
+ * drops the controls that only make sense inside the narrow side panel. */
+.library-view {
+  background: var(--bg);
+}
 .library-view .app {
   max-width: 1400px;
+  height: 100vh;
   margin: 0 auto;
   border-inline: 1px solid var(--border);
 }
+.library-view .app-header {
+  padding: 18px 28px;
+}
+.library-view .search-row {
+  padding: 14px 28px;
+}
 .library-view .meeting-list {
-  width: 300px;
+  width: 320px;
+  padding: 12px;
+  gap: 10px;
 }
 .library-view .meeting-detail {
-  padding: 24px 32px;
+  padding: 24px 36px;
+}
+/* Panel-only controls: the list is always visible full page and auto scroll is
+ * off in this view. */
+.library-view #toggleListBtn,
+.library-view #autoScrollToggleBtn {
+  display: none;
 }
