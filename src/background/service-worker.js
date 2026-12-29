@@ -12,13 +12,60 @@ import {
 
 initVersionCheck();
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus?.removeAll?.();
+const MEET_URL_PREFIX = "https://meet.google.com/";
+const SIDEPANEL_PATH = "src/ui/sidepanel.html";
+
+function configureSidePanelForTab(tabId, url) {
+  if (!chrome.sidePanel?.setOptions || tabId == null) return Promise.resolve();
+  const isMeet = typeof url === "string" && url.startsWith(MEET_URL_PREFIX);
+  // Non-Meet tabs get `enabled: false`, which closes the panel there while
+  // the Meet tab keeps recording in the background. Switching back to the
+  // Meet tab makes Chrome show the panel again automatically.
+  return chrome.sidePanel
+    .setOptions(
+      isMeet
+        ? { tabId, path: SIDEPANEL_PATH, enabled: true }
+        : { tabId, enabled: false },
+    )
+    .catch(() => {});
+}
+
+function configureSidePanelForAllTabs() {
+  chrome.tabs.query({}, (tabs) => {
+    (tabs || []).forEach((tab) => configureSidePanelForTab(tab.id, tab.url));
+  });
+}
+
+// Let the toolbar icon toggle the panel on enabled (Meet) tabs instead of
+// forcing it open everywhere, which would fail on disabled tabs.
+chrome.sidePanel
+  ?.setPanelBehavior?.({ openPanelOnActionClick: true })
+  ?.catch?.(() => {});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  const url = changeInfo.url || tab?.url;
+  // Chrome hides the URL of pages this extension has no host permission for,
+  // so an unreadable URL on a finished load means the tab left Meet and the
+  // panel has to be disabled there.
+  if (url || changeInfo.status === "complete") {
+    configureSidePanelForTab(tabId, url);
+  }
 });
 
-chrome.action.onClicked.addListener(async (tab) => {
-  await chrome.sidePanel.open({ tabId: tab.id });
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  chrome.tabs.get(tabId, (tab) => {
+    if (!chrome.runtime.lastError && tab) {
+      configureSidePanelForTab(tabId, tab.url);
+    }
+  });
 });
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus?.removeAll?.();
+  configureSidePanelForAllTabs();
+});
+
+chrome.runtime.onStartup.addListener(configureSidePanelForAllTabs);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   handleMessage(message, sender)
@@ -34,6 +81,13 @@ async function handleMessage(message, sender) {
       // works while the triggering click's transient user gesture is
       // still alive, and that gesture does not survive an await.
       if (sender?.tab?.id) chrome.sidePanel.open({ tabId: sender.tab.id });
+      return { ok: true };
+    case "sidepanel:sync":
+      // The content script only runs on Meet, so it proves the tab is there
+      // even when Chrome hides the tab URL from the service worker.
+      if (sender?.tab?.id != null) {
+        configureSidePanelForTab(sender.tab.id, MEET_URL_PREFIX);
+      }
       return { ok: true };
     case "meeting:start":
       return onMeetingStart(message.payload);
