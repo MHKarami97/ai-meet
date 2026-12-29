@@ -66,25 +66,60 @@ function findSpeakerForLine(container, lineEl) {
 }
 
 function hasLayout(el) {
-  return (
-    !!el && typeof el.getClientRects === "function" && el.getClientRects().length > 0
+  if (!el || typeof el.getClientRects !== "function") return false;
+  const rect = el.getBoundingClientRect();
+  return el.getClientRects().length > 0 && rect.width > 1 && rect.height > 1;
+}
+
+/* Precise "captions are on screen" signals. The selectors used to READ captions
+ * cannot be used for this: the new "Captions and translation" popup also carries
+ * a caption label, so counting it as a visible caption panel made the extension
+ * believe captions were already on and skip the panel action that turns them on. */
+const CAPTION_VISIBLE_SELECTORS = [
+  '[jscontroller="KPn5nb"]',
+  '[jsname="tgaKEf"]',
+  'div[role="region"][aria-label="Captions"]',
+  "div.a4cQT",
+];
+
+function isCaptionsPanelVisible() {
+  return CAPTION_VISIBLE_SELECTORS.some((selector) =>
+    queryAllDeep(selector).some(
+      (el) => hasLayout(el) && !isInsideCaptionsPopup(el),
+    ),
   );
 }
 
-/** A caption node that is merely present in the DOM is not a visible panel:
- * some Meet UI variants keep the caption subtree mounted while captions are
- * off, which made the extension believe captions were already on and skip
- * enabling them. Only an element that actually occupies layout counts. */
-function findVisibleCaptionsPanel() {
-  for (const selector of CAPTION_CONTAINER_SELECTORS) {
-    const el = Array.from(document.querySelectorAll(selector)).find(hasLayout);
-    if (el) return el;
-  }
-  return null;
+/* Meet renders some panels inside a shadow root, which document.querySelectorAll
+ * cannot reach, so control lookups walk the open shadow roots too. The host list
+ * is cached because finding it means walking the whole DOM while the lookups run
+ * in short polling loops. */
+let shadowRootsCache = { at: 0, roots: [] };
+
+function getSearchRoots() {
+  if (Date.now() - shadowRootsCache.at < 1000) return shadowRootsCache.roots;
+  const roots = [];
+  document.querySelectorAll("*").forEach((el) => {
+    if (el.shadowRoot) roots.push(el.shadowRoot);
+  });
+  shadowRootsCache = { at: Date.now(), roots: roots };
+  return roots;
 }
 
-function isCaptionsPanelVisible() {
-  return findVisibleCaptionsPanel() !== null;
+function queryAllDeep(selector) {
+  const found = Array.from(document.querySelectorAll(selector));
+  getSearchRoots().forEach((root) => {
+    found.push(...root.querySelectorAll(selector));
+  });
+  return found;
+}
+
+/** "div[role=button] \"Turn on captions\"" - for the diagnostic logs. */
+function describeControl(el) {
+  if (!el) return "?";
+  const role = el.getAttribute("role");
+  const label = (el.getAttribute("aria-label") || el.textContent || "").trim();
+  return `${el.tagName.toLowerCase()}${role ? `[role=${role}]` : ""} "${label.slice(0, 40)}"`;
 }
 
 function findButtonByLabelKeywords(keywords) {
@@ -128,7 +163,7 @@ function isInsideCaptionsPopup(el) {
 }
 
 function findCaptionToggleButton() {
-  const buttons = Array.from(document.querySelectorAll("button[aria-label]"));
+  const buttons = queryAllDeep("button[aria-label]");
   const labelOf = (btn) => (btn.getAttribute("aria-label") || "").toLowerCase();
   const pick = (predicate) =>
     buttons.find((b) => !isInsideCaptionsPopup(b) && predicate(b)) ||
@@ -190,21 +225,62 @@ function findCaptionsPanelAction(labels, excludeEl) {
     ((el.getAttribute("aria-label") || "") + " " + (el.textContent || "")).toLowerCase();
   const matches = (el) => labels.some((label) => labelOf(el).includes(label));
 
-  const control = Array.from(
-    document.querySelectorAll(CAPTIONS_ACTION_SELECTOR),
-  ).find((el) => !isExcluded(el) && matches(el));
+  const control = queryAllDeep(CAPTIONS_ACTION_SELECTOR).find(
+    (el) => !isExcluded(el) && matches(el),
+  );
   if (control) return control;
 
   // Some variants render the action as a plain container with a click handler:
   // take the first leaf element carrying the label and prefer a real control
   // around it. Only leaf elements are inspected because building the text of
   // every container in the Meet DOM would be far too expensive.
-  const leaves = document.querySelectorAll("span, div");
+  const leaves = queryAllDeep("span, div");
   for (const el of leaves) {
     if (el.children.length || isExcluded(el) || !matches(el)) continue;
     return el.closest(CAPTIONS_ACTION_SELECTOR) || el;
   }
   return null;
+}
+
+/** Meet opens some of its popovers on pointerdown, which a plain click() never
+ * produces, so a press is synthesised in the order a real mouse uses. */
+function dispatchMouse(el, type, buttons) {
+  const rect = el.getBoundingClientRect();
+  const common = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    view: window,
+    button: 0,
+    buttons: buttons,
+    clientX: rect.left + rect.width / 2,
+    clientY: rect.top + rect.height / 2,
+  };
+  el.dispatchEvent(
+    window.PointerEvent && type.indexOf("pointer") === 0
+      ? new PointerEvent(type, {
+          ...common,
+          pointerId: 1,
+          isPrimary: true,
+          pointerType: "mouse",
+        })
+      : new MouseEvent(type, common),
+  );
+}
+
+/** Presses a control like a mouse would and only sends the click when the press
+ * alone had no effect, so a control that reacts to pointerdown is never
+ * activated twice. `reacted` reports whether the press already did its job. */
+async function pressControl(el, reacted) {
+  dispatchMouse(el, "pointerdown", 1);
+  dispatchMouse(el, "mousedown", 1);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const enough = reacted();
+  dispatchMouse(el, "pointerup", 0);
+  dispatchMouse(el, "mouseup", 0);
+  if (enough) return true;
+  el.click();
+  return false;
 }
 
 async function enableCaptions() {
@@ -213,33 +289,36 @@ async function enableCaptions() {
   const btn = findCaptionToggleButton();
   if (!btn) return false;
 
-  const label = btn.getAttribute("aria-label") || "?";
   console.log(
-    `[AI Meet] turning captions on through "${label}" (state: ${getCaptionState(btn)})`,
+    `[AI Meet] turning captions on through ${describeControl(btn)} (state: ${getCaptionState(btn)})`,
   );
 
-  btn.click();
-  if (await waitFor(isCaptionsPanelVisible, 800, 150)) return true;
+  await pressControl(
+    btn,
+    () =>
+      isCaptionsPanelVisible() ||
+      !!findCaptionsPanelAction(CAPTIONS_TURN_ON_LABELS, btn),
+  );
+  if (await waitFor(isCaptionsPanelVisible, 900, 150)) return true;
 
   const action = await waitFor(
     () => findCaptionsPanelAction(CAPTIONS_TURN_ON_LABELS, btn),
-    1500,
-    150,
+    3000,
+    200,
   );
   if (action) {
     console.log(
-      `[AI Meet] clicking the captions panel action "${(action.getAttribute("aria-label") || action.textContent || "").trim().slice(0, 40)}"`,
+      `[AI Meet] clicking the captions panel action ${describeControl(action)}`,
     );
-    action.click();
-    if (await waitFor(isCaptionsPanelVisible, 2500, 150)) return true;
+    await pressControl(action, isCaptionsPanelVisible);
+    if (await waitFor(isCaptionsPanelVisible, 3000, 150)) return true;
   }
 
   console.warn(
-    `[AI Meet] captions did not turn on after clicking "${label}"` +
-      (action ? " and its panel action" : "") +
-      (document.querySelector('[role="dialog"]') ? " (a dialog is open)" : ""),
+    `[AI Meet] captions did not turn on after ${describeControl(btn)}` +
+      (action ? " and its panel action" : " and no panel action was found"),
     "caption-like controls on screen:",
-    Array.from(document.querySelectorAll('button, [role="button"], div, span'))
+    queryAllDeep('button, [role="button"], div, span')
       .filter((el) =>
         /caption|زیرنویس|translat|ترجمه/i.test(
           (el.getAttribute("aria-label") || "") +
@@ -265,16 +344,16 @@ async function disableCaptions() {
   const btn = findCaptionToggleButton();
   if (!btn) return;
 
-  btn.click();
-  if (await waitFor(() => !isCaptionsPanelVisible(), 1000, 150)) return;
+  await pressControl(btn, () => !isCaptionsPanelVisible());
+  if (await waitFor(() => !isCaptionsPanelVisible(), 1200, 150)) return;
 
   const action = await waitFor(
     () => findCaptionsPanelAction(CAPTIONS_TURN_OFF_LABELS, btn),
-    1200,
+    1500,
     150,
   );
   if (!action) return;
-  action.click();
+  await pressControl(action, () => !isCaptionsPanelVisible());
   await waitFor(() => !isCaptionsPanelVisible(), 1500, 150);
 }
 
