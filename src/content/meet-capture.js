@@ -175,31 +175,36 @@ const CAPTIONS_TURN_OFF_LABELS = [
   "خاموش کردن زیرنویس",
   "غیرفعال کردن زیرنویس",
 ];
+const CAPTIONS_ACTION_SELECTOR =
+  'button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="switch"]';
 
 /** In the current UI the toolbar button only opens a small panel whose real
  * actions are "Turn on captions" / "Translate speech", so the toggle has to be
- * driven in two steps. Neither action is matched by aria-label alone: the
- * accessible name may come from the visible text. */
+ * driven in two steps. The action is not always a real button and its
+ * accessible name may come from the visible text, so both are matched. */
 function findCaptionsPanelAction(labels, excludeEl) {
-  const candidates = Array.from(
-    document.querySelectorAll('button, [role="button"]'),
-  );
-  return (
-    candidates.find((el) => {
-      if (
-        el === excludeEl ||
-        (excludeEl && (el.contains(excludeEl) || excludeEl.contains(el)))
-      ) {
-        return false;
-      }
-      const text = (
-        (el.getAttribute("aria-label") || "") +
-        " " +
-        (el.textContent || "")
-      ).toLowerCase();
-      return labels.some((label) => text.includes(label));
-    }) || null
-  );
+  const isExcluded = (el) =>
+    el === excludeEl ||
+    (excludeEl && (el.contains(excludeEl) || excludeEl.contains(el)));
+  const labelOf = (el) =>
+    ((el.getAttribute("aria-label") || "") + " " + (el.textContent || "")).toLowerCase();
+  const matches = (el) => labels.some((label) => labelOf(el).includes(label));
+
+  const control = Array.from(
+    document.querySelectorAll(CAPTIONS_ACTION_SELECTOR),
+  ).find((el) => !isExcluded(el) && matches(el));
+  if (control) return control;
+
+  // Some variants render the action as a plain container with a click handler:
+  // take the first leaf element carrying the label and prefer a real control
+  // around it. Only leaf elements are inspected because building the text of
+  // every container in the Meet DOM would be far too expensive.
+  const leaves = document.querySelectorAll("span, div");
+  for (const el of leaves) {
+    if (el.children.length || isExcluded(el) || !matches(el)) continue;
+    return el.closest(CAPTIONS_ACTION_SELECTOR) || el;
+  }
+  return null;
 }
 
 async function enableCaptions() {
@@ -209,15 +214,9 @@ async function enableCaptions() {
   if (!btn) return false;
 
   const label = btn.getAttribute("aria-label") || "?";
-  if (getCaptionState(btn) === "on") {
-    // The toggle claims captions are already on although no caption box is
-    // rendered. Clicking it here would turn them off, so report instead of
-    // guessing.
-    console.warn(
-      `[AI Meet] "${label}" reports captions as already on, but no caption box is visible`,
-    );
-    return false;
-  }
+  console.log(
+    `[AI Meet] turning captions on through "${label}" (state: ${getCaptionState(btn)})`,
+  );
 
   btn.click();
   if (await waitFor(isCaptionsPanelVisible, 800, 150)) return true;
@@ -228,6 +227,9 @@ async function enableCaptions() {
     150,
   );
   if (action) {
+    console.log(
+      `[AI Meet] clicking the captions panel action "${(action.getAttribute("aria-label") || action.textContent || "").trim().slice(0, 40)}"`,
+    );
     action.click();
     if (await waitFor(isCaptionsPanelVisible, 2500, 150)) return true;
   }
@@ -237,17 +239,22 @@ async function enableCaptions() {
       (action ? " and its panel action" : "") +
       (document.querySelector('[role="dialog"]') ? " (a dialog is open)" : ""),
     "caption-like controls on screen:",
-    Array.from(document.querySelectorAll('button, [role="button"]'))
+    Array.from(document.querySelectorAll('button, [role="button"], div, span'))
       .filter((el) =>
         /caption|زیرنویس|translat|ترجمه/i.test(
-          (el.getAttribute("aria-label") || "") + " " + (el.textContent || ""),
+          (el.getAttribute("aria-label") || "") +
+            " " +
+            (el.children.length ? "" : el.textContent || ""),
         ),
       )
-      .map(
-        (el) =>
+      .map((el) => {
+        const text =
           el.getAttribute("aria-label") ||
-          (el.textContent || "").trim().slice(0, 40),
-      ),
+          (el.textContent || "").trim().slice(0, 40);
+        const role = el.getAttribute("role");
+        return `${el.tagName.toLowerCase()}${role ? `[role=${role}]` : ""}: ${text}`;
+      })
+      .slice(0, 25),
   );
   return false;
 }
