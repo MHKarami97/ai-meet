@@ -65,8 +65,26 @@ function findSpeakerForLine(container, lineEl) {
   return nameEl?.textContent?.trim() || null;
 }
 
+function hasLayout(el) {
+  return (
+    !!el && typeof el.getClientRects === "function" && el.getClientRects().length > 0
+  );
+}
+
+/** A caption node that is merely present in the DOM is not a visible panel:
+ * some Meet UI variants keep the caption subtree mounted while captions are
+ * off, which made the extension believe captions were already on and skip
+ * enabling them. Only an element that actually occupies layout counts. */
+function findVisibleCaptionsPanel() {
+  for (const selector of CAPTION_CONTAINER_SELECTORS) {
+    const el = Array.from(document.querySelectorAll(selector)).find(hasLayout);
+    if (el) return el;
+  }
+  return null;
+}
+
 function isCaptionsPanelVisible() {
-  return CAPTION_CONTAINER_SELECTORS.some((sel) => document.querySelector(sel));
+  return findVisibleCaptionsPanel() !== null;
 }
 
 function findButtonByLabelKeywords(keywords) {
@@ -77,45 +95,95 @@ function findButtonByLabelKeywords(keywords) {
   });
 }
 
+/* Two Meet UI variants exist side by side: the old toggle is labelled with the
+ * action it performs, the new one is a single "Captions and translation"
+ * button carrying the caption state in aria-pressed. Both must keep working. */
+const CAPTION_TOGGLE_LABELS = [
+  "captions",
+  "turn on captions",
+  "turn off captions",
+  "زیرنویس",
+  "فعال کردن زیرنویس",
+  "خاموش کردن زیرنویس",
+];
+const CAPTION_TOGGLE_NEW_LABEL = "captions and translation";
+const CAPTION_TOGGLE_EXCLUDED_LABELS = [
+  "jump",
+  "most recent",
+  "settings",
+  "language",
+  "option",
+  "history",
+];
+const CAPTIONS_BOX_CONTAINER_SELECTOR =
+  '[jscontroller="KPn5nb"], [aria-label="Captions"], [data-priority="999"]';
+
 function findCaptionToggleButton() {
   const buttons = Array.from(document.querySelectorAll("button[aria-label]"));
+  const labelOf = (btn) => (btn.getAttribute("aria-label") || "").toLowerCase();
 
-  const exactMatch = buttons.find((b) => {
-    const label = b.getAttribute("aria-label").toLowerCase();
-    return (
-      label === "captions" ||
-      label === "turn on captions" ||
-      label === "turn off captions" ||
-      label === "زیرنویس" ||
-      label === "فعال کردن زیرنویس" ||
-      label === "خاموش کردن زیرنویس"
-    );
-  });
-
+  const exactMatch = buttons.find((b) => CAPTION_TOGGLE_LABELS.includes(labelOf(b)));
   if (exactMatch) return exactMatch;
 
-  return buttons.find((b) => {
-    const label = b.getAttribute("aria-label").toLowerCase();
-    return (
-      label.includes("caption") &&
-      !label.includes("settings") &&
-      !label.includes("language") &&
-      !label.includes("option")
-    );
-  });
+  const toolbarMatch = buttons.find((b) => labelOf(b).includes(CAPTION_TOGGLE_NEW_LABEL));
+  if (toolbarMatch) return toolbarMatch;
+
+  // Last resort: a caption-labelled button that is not one of the controls
+  // inside the captions box ("Jump to most recent captions", "Open caption
+  // settings", ...), which do not toggle captions at all.
+  return (
+    buttons.find((b) => {
+      const label = labelOf(b);
+      if (!label.includes("caption") && !label.includes("زیرنویس")) return false;
+      if (CAPTION_TOGGLE_EXCLUDED_LABELS.some((bad) => label.includes(bad))) return false;
+      return !b.closest(CAPTIONS_BOX_CONTAINER_SELECTOR);
+    }) || null
+  );
 }
 
-function enableCaptions() {
-  if (isCaptionsPanelVisible()) return true;
+/** Caption on/off state as exposed by the toggle button itself: the old button
+ * is labelled with the action it performs, the new one carries aria-pressed. */
+function getCaptionState(btn) {
+  if (!btn) return "unknown";
+  const label = (btn.getAttribute("aria-label") || "").toLowerCase();
+  if (label.includes("turn off") || label.includes("خاموش کردن")) return "on";
+  if (label.includes("turn on") || label.includes("فعال کردن")) return "off";
+  const pressed = btn.getAttribute("aria-pressed");
+  if (pressed === "true") return "on";
+  if (pressed === "false") return "off";
+  return "unknown";
+}
+
+async function enableCaptions() {
   const btn = findCaptionToggleButton();
+  const state = getCaptionState(btn);
+
+  if (state === "on") return true;
+  if (state === "unknown" && isCaptionsPanelVisible()) return true;
   if (!btn) return false;
+
+  const label = btn.getAttribute("aria-label") || "?";
   btn.click();
-  return true;
+
+  // The new button opens a "Captions and translation" dialog before captions
+  // appear, so give the panel a moment instead of assuming the click worked.
+  const visible = await waitFor(isCaptionsPanelVisible, 2000, 200);
+  if (!visible) {
+    console.warn(
+      `[AI Meet] captions did not turn on after clicking "${label}"` +
+        (document.querySelector('[role="dialog"]')
+          ? " (a dialog opened instead of toggling captions)"
+          : ""),
+    );
+  }
+  return !!visible;
 }
 
 function disableCaptions() {
-  if (!isCaptionsPanelVisible()) return;
   const btn = findCaptionToggleButton();
+  const state = getCaptionState(btn);
+  if (state === "off") return;
+  if (state === "unknown" && !isCaptionsPanelVisible()) return;
   if (btn) btn.click();
 }
 
@@ -320,7 +388,7 @@ class MeetCaptionCapture {
     this.updateBadge();
 
     this.rememberMainLayout();
-    enableCaptions();
+    await enableCaptions();
     if (settings.languageMode === "manual") {
       await new CaptionLanguageSelector(settings.defaultLanguage).select();
     }
