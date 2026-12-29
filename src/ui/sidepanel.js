@@ -809,5 +809,12 @@ class SidePanelApp {
   }
 }
 
+// The same page is opened in a normal tab (sidepanel.html?view=library) from
+// the toolbar icon on tabs that are not Google Meet, where the window is much
+// wider than the side panel and a full-page layout fits better.
+if (new URLSearchParams(location.search).get("view") === "library") {
+  document.body.classList.add("library-view");
+}
+
 const app = new SidePanelApp();
 app.init();

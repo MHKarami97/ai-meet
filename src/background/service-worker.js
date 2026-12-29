@@ -14,6 +14,7 @@ initVersionCheck();
 
 const MEET_URL_PREFIX = "https://meet.google.com/";
 const SIDEPANEL_PATH = "src/ui/sidepanel.html";
+const LIBRARY_PATH = "src/ui/sidepanel.html?view=library";
 
 function configureSidePanelForTab(tabId, url) {
   if (!chrome.sidePanel?.setOptions || tabId == null) return Promise.resolve();
@@ -36,11 +37,27 @@ function configureSidePanelForAllTabs() {
   });
 }
 
-// Let the toolbar icon toggle the panel on enabled (Meet) tabs instead of
-// forcing it open everywhere, which would fail on disabled tabs.
+// The toolbar click is handled below (openPanelOnActionClick stays off), so it
+// can do two different things: raise the side panel on a Meet tab, or open the
+// full-page meeting library on every other tab.
 chrome.sidePanel
-  ?.setPanelBehavior?.({ openPanelOnActionClick: true })
+  ?.setPanelBehavior?.({ openPanelOnActionClick: false })
   ?.catch?.(() => {});
+
+chrome.action.onClicked.addListener(async (tab) => {
+  const isMeet =
+    typeof tab?.url === "string" && tab.url.startsWith(MEET_URL_PREFIX);
+  if (isMeet && tab.id != null) {
+    try {
+      await chrome.sidePanel.open({ tabId: tab.id });
+      return;
+    } catch {
+      // A panel that is not enabled for this tab cannot be opened, so fall
+      // back to the library page instead of leaving the click with no effect.
+    }
+  }
+  chrome.tabs.create({ url: chrome.runtime.getURL(LIBRARY_PATH) });
+});
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const url = changeInfo.url || tab?.url;

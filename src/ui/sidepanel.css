@@ -631,3 +631,18 @@ select option {
 .m-t-14 {
   margin-top:14px
 }
+
+/* Full-page meeting library (sidepanel.html?view=library), opened from the
+ * toolbar icon on tabs that are not Google Meet. The panel keeps its compact
+ * width, this view centers the same layout in the browser window. */
+.library-view .app {
+  max-width: 1400px;
+  margin: 0 auto;
+  border-inline: 1px solid var(--border);
+}
+.library-view .meeting-list {
+  width: 300px;
+}
+.library-view .meeting-detail {
+  padding: 24px 32px;
+}
