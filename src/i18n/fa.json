@@ -130,8 +130,8 @@
   "sidepanel_disagreements_heading": "اختلافات",
   "sidepanel_agenda_heading": "دستور جلسه پیشنهادی بعدی",
   "sidepanel_participation_heading": "مشارکت گویندگان",
-  "sidepanel_update_available": "نسخه‌ی جدید {version} منتشر شده است.",
-  "sidepanel_update_download": "دریافت",
+  "sidepanel_update_available": "نسخه‌ی جدید {version} منتشر شده است؛ برای به‌روزرسانی به فروشگاه مرورگر مراجعه کنید.",
+  "sidepanel_update_download": "رفتن به فروشگاه",
   "sidepanel_update_dismiss_title": "بستن",
 
   "tone_formal": "رسمی",

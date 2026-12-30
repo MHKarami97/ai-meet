@@ -1,20 +1,17 @@
 /**
- * Checks GitHub Releases for a newer published version and caches the
- * result in chrome.storage.local so both the background worker and the
- * side panel can read it without extra network calls.
+ * Checks the latest published version metadata and caches the result in
+ * chrome.storage.local so both the background worker and the side panel
+ * can read it without extra network calls.
  *
- * The GitHub REST endpoint returns only the latest non-draft,
- * non-prerelease release, which is exactly the "new version" signal we
- * want. The result is throttled so a fresh check is not made on every
- * side-panel open.
+ * The update banner sends users to the Chrome Web Store or Microsoft Edge
+ * Add-ons store (never an external release page). The result is throttled
+ * so a fresh check is not made on every side-panel open; install, startup,
+ * and side-panel open trigger checks.
  */
 
 var RELEASE_API = "https://api.github.com/repos/MHKarami97/ai-meet/releases/latest";
-var RELEASES_URL = "https://github.com/MHKarami97/ai-meet/releases";
 var UPDATE_INFO_KEY = "updateInfo";
-var CHECK_ALARM = "ai-meet:version-check";
-var CHECK_INTERVAL_MINUTES = 720; // 12h background refresh
-var STALE_MS = 3 * 60 * 60 * 1000; // throttle manual checks to once per 3h
+var STALE_MS = 3 * 60 * 60 * 1000; // throttle checks to once per 3h
 
 /** Extracts the first numeric dotted group from a tag (e.g. "v1.2.3" -> "1.2.3"). */
 export function normalizeVersion(raw) {
@@ -70,7 +67,6 @@ export async function checkForUpdate(options) {
       currentVersion: currentVersion,
       hasUpdate:
         !!latestVersion && compareVersions(latestVersion, currentVersion) > 0,
-      url: data.html_url || RELEASES_URL,
       checkedAt: Date.now(),
     };
     await chrome.storage.local.set({ [UPDATE_INFO_KEY]: info });
@@ -94,30 +90,14 @@ export async function getUpdateInfo() {
   return stored[UPDATE_INFO_KEY] || null;
 }
 
-function scheduleAlarm() {
-  chrome.alarms.get(CHECK_ALARM, function (alarm) {
-    if (!alarm) {
-      chrome.alarms.create(CHECK_ALARM, {
-        periodInMinutes: CHECK_INTERVAL_MINUTES,
-      });
-    }
-  });
-}
-
-/** Registers install/startup/alarm hooks that keep the cache fresh. */
+/** Registers install/startup hooks; the side panel re-checks when opened. */
 export function initVersionCheck() {
   chrome.runtime.onInstalled.addListener(function () {
-    scheduleAlarm();
     checkForUpdate({ force: true });
   });
   chrome.runtime.onStartup.addListener(function () {
-    scheduleAlarm();
     checkForUpdate();
   });
-  chrome.alarms.onAlarm.addListener(function (alarm) {
-    if (alarm.name === CHECK_ALARM) checkForUpdate({ force: true });
-  });
-  scheduleAlarm();
 }
 
-export { UPDATE_INFO_KEY, RELEASES_URL };
+export { UPDATE_INFO_KEY };

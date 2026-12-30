@@ -34,7 +34,14 @@ const LIST_COLLAPSED_KEY = "ui:meetingListCollapsed";
 const GO_TOP_THRESHOLD_PX = 200;
 const UPDATE_INFO_KEY = "updateInfo";
 const UPDATE_DISMISSED_KEY = "updateInfoDismissedVersion";
-const RELEASES_URL = "https://github.com/MHKarami97/ai-meet/releases";
+
+/** Browser-specific store page for the update banner (no external release links). */
+function getStoreUrl() {
+  const isEdge = /\bEdg\//.test(navigator.userAgent);
+  return isEdge
+    ? "https://microsoftedge.microsoft.com/addons/search/AI%20Meet"
+    : "https://chromewebstore.google.com/search/AI%20Meet";
+}
 
 // The same page is opened full-page in a normal tab (sidepanel.html?view=library)
 // from the toolbar icon on tabs that are not Google Meet. In that mode the panel
@@ -188,8 +195,7 @@ class SidePanelApp {
       "sidepanel_update_available",
       { version: info.latestVersion },
     );
-    document.getElementById("updateBannerLink").href =
-      info.url || RELEASES_URL;
+    document.getElementById("updateBannerLink").href = getStoreUrl();
   }
 
   dismissUpdateBanner() {

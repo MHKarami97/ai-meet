@@ -130,8 +130,8 @@
   "sidepanel_disagreements_heading": "Disagreements",
   "sidepanel_agenda_heading": "Suggested next agenda",
   "sidepanel_participation_heading": "Speaker participation",
-  "sidepanel_update_available": "A new version {version} is available.",
-  "sidepanel_update_download": "Get it",
+  "sidepanel_update_available": "A new version {version} is available. Update it from your browser's store.",
+  "sidepanel_update_download": "Open store",
   "sidepanel_update_dismiss_title": "Dismiss",
 
   "tone_formal": "Formal",
