@@ -13,29 +13,7 @@ import {
 initVersionCheck();
 
 const MEET_URL_PREFIX = "https://meet.google.com/";
-const SIDEPANEL_PATH = "src/ui/sidepanel.html";
 const LIBRARY_PATH = "src/ui/sidepanel.html?view=library";
-
-function configureSidePanelForTab(tabId, url) {
-  if (!chrome.sidePanel?.setOptions || tabId == null) return Promise.resolve();
-  const isMeet = typeof url === "string" && url.startsWith(MEET_URL_PREFIX);
-  // Non-Meet tabs get `enabled: false`, which closes the panel there while
-  // the Meet tab keeps recording in the background. Switching back to the
-  // Meet tab makes Chrome show the panel again automatically.
-  return chrome.sidePanel
-    .setOptions(
-      isMeet
-        ? { tabId, path: SIDEPANEL_PATH, enabled: true }
-        : { tabId, enabled: false },
-    )
-    .catch(() => {});
-}
-
-function configureSidePanelForAllTabs() {
-  chrome.tabs.query({}, (tabs) => {
-    (tabs || []).forEach((tab) => configureSidePanelForTab(tab.id, tab.url));
-  });
-}
 
 // The toolbar click is handled below (openPanelOnActionClick stays off), so it
 // can do two different things: raise the side panel on a Meet tab, or open the
@@ -59,30 +37,9 @@ chrome.action.onClicked.addListener(async (tab) => {
   chrome.tabs.create({ url: chrome.runtime.getURL(LIBRARY_PATH) });
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  const url = changeInfo.url || tab?.url;
-  // Chrome hides the URL of pages this extension has no host permission for,
-  // so an unreadable URL on a finished load means the tab left Meet and the
-  // panel has to be disabled there.
-  if (url || changeInfo.status === "complete") {
-    configureSidePanelForTab(tabId, url);
-  }
-});
-
-chrome.tabs.onActivated.addListener(({ tabId }) => {
-  chrome.tabs.get(tabId, (tab) => {
-    if (!chrome.runtime.lastError && tab) {
-      configureSidePanelForTab(tabId, tab.url);
-    }
-  });
-});
-
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus?.removeAll?.();
-  configureSidePanelForAllTabs();
 });
-
-chrome.runtime.onStartup.addListener(configureSidePanelForAllTabs);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   handleMessage(message, sender)

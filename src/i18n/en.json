@@ -11,7 +11,7 @@
   "options_language_mode_auto": "Auto-detect language",
   "options_language_mode_manual": "Choose language manually",
   "options_hide_captions_label": "Hide the captions panel on the Meet page",
-  "options_hide_captions_hint": "Off by default. When on, the captions box on the Google Meet page is freed up during recording; the extension's recording and transcription continue unchanged since they read from the same DOM element (even hidden). Note: the live caption language must still be set inside Google Meet itself (Settings > Captions).",
+  "options_hide_captions_soon": "Coming soon",
   "options_export_heading": "Export settings",
   "options_include_transcript_label": "Include the full transcript in TXT, Markdown, Word, and PDF exports",
   "options_include_transcript_hint": "Off by default — meaning these four export formats only include the summary, decisions, actions, and advanced analysis, not the full transcript.",

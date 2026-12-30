@@ -321,11 +321,11 @@ class OptionsApp {
     select.addEventListener("change", () => {
       this.settings.defaultLanguage = select.value;
     });
+    // Temporarily disabled in Options; the caption-hiding feature is
+    // announced as "coming soon", so it stays off regardless of old values.
     var hideCaptionsCheckbox = document.getElementById("hideCaptionsUi");
-    hideCaptionsCheckbox.checked = !!this.settings.hideCaptionsUi;
-    hideCaptionsCheckbox.addEventListener("change", () => {
-      this.settings.hideCaptionsUi = hideCaptionsCheckbox.checked;
-    });
+    hideCaptionsCheckbox.checked = false;
+    this.settings.hideCaptionsUi = false;
   }
 
   renderSync() {

@@ -11,7 +11,7 @@
   "options_language_mode_auto": "تشخیص خودکار زبان",
   "options_language_mode_manual": "انتخاب دستی زبان",
   "options_hide_captions_label": "پنهان‌سازی پنل زیرنویس روی صفحه‌ی Meet",
-  "options_hide_captions_hint": "پیش‌فرض خاموش است. اگر روشن باشد، جای کادر زیرنویس روی صفحه‌ی Google Meet در حین ضبط آزاد می‌شود؛ ضبط و رونوشت‌برداری افزونه بدون تغییر ادامه دارد، چون از روی DOM همان کادر (حتی مخفی) خوانده می‌شود. توجه: زبان زیرنویس زنده باید از داخل Google Meet روی همان زبان تنظیم شود (Settings > Captions).",
+  "options_hide_captions_soon": "به زودی",
   "options_export_heading": "تنظیمات خروجی",
   "options_include_transcript_label": "افزودن رونوشت کامل به فایل‌های TXT، Markdown، Word و PDF",
   "options_include_transcript_hint": "پیش‌فرض خاموش است - یعنی این چهار خروجی فقط شامل خلاصه، تصمیمات، اقدامات و تحلیل پیشرفته می‌شوند، نه رونوشت کامل جلسه.",
